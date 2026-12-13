@@ -1,0 +1,368 @@
+<template>
+  <div
+    class="controls-bar row items-center justify-between q-px-md q-py-sm select-none"
+    @contextmenu.prevent
+    @pointerdown="onBarPointerDown"
+    @pointermove="onBarPointerMove"
+  >
+    <!-- Direção (Esquerda / Direita) -->
+    <div class="row items-center q-gutter-md">
+      <div class="column items-center">
+        <button
+          :ref="setBtnRef('turnLeft')"
+          type="button"
+          data-action="turnLeft"
+          aria-label="Virar à esquerda"
+          class="control-btn control-btn--lg control-btn--steer"
+        >
+          <q-icon name="arrow_back" size="28px" />
+        </button>
+        <span class="control-label">ESQ</span>
+      </div>
+
+      <div class="column items-center">
+        <button
+          :ref="setBtnRef('turnRight')"
+          type="button"
+          data-action="turnRight"
+          aria-label="Virar à direita"
+          class="control-btn control-btn--lg control-btn--steer"
+        >
+          <q-icon name="arrow_forward" size="28px" />
+        </button>
+        <span class="control-label">DIR</span>
+      </div>
+    </div>
+
+    <!-- Ações (Turbo, Freio/Ré, Acelerar) -->
+    <div class="row items-end q-gutter-md">
+      <div class="column items-center">
+        <button
+          :ref="setBtnRef('boost')"
+          type="button"
+          data-action="boost"
+          aria-label="Turbo"
+          class="control-btn control-btn--md control-btn--boost"
+        >
+          <q-icon name="bolt" size="24px" />
+        </button>
+        <span class="control-label">TURBO</span>
+      </div>
+
+      <div class="column items-center">
+        <button
+          :ref="setBtnRef('brake')"
+          type="button"
+          data-action="brake"
+          aria-label="Freio"
+          class="control-btn control-btn--md control-btn--brake"
+        >
+          <q-icon name="arrow_downward" size="24px" />
+        </button>
+        <span class="control-label">FREIO</span>
+      </div>
+
+      <div class="column items-center">
+        <button
+          :ref="setBtnRef('accelerate')"
+          type="button"
+          data-action="accelerate"
+          aria-label="Acelerar"
+          class="control-btn control-btn--lg control-btn--accel"
+        >
+          <q-icon name="arrow_upward" size="28px" />
+        </button>
+        <span class="control-label">ACELERAR</span>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted } from 'vue';
+import type { DrivingInput } from '../engine/PhysicsStep';
+
+const props = withDefaults(
+  defineProps<{
+    enableKeyboard?: boolean;
+  }>(),
+  {
+    enableKeyboard: true,
+  },
+);
+
+const emit = defineEmits<{
+  'input-change': [patch: Partial<DrivingInput>];
+}>();
+
+const currentInput: DrivingInput = {
+  accelerate: false,
+  brake: false,
+  turnLeft: false,
+  turnRight: false,
+  boost: false,
+};
+
+const activePointers = new Map<number, keyof DrivingInput>();
+
+const keySets: Record<keyof DrivingInput, Set<string>> = {
+  accelerate: new Set<string>(),
+  brake: new Set<string>(),
+  turnLeft: new Set<string>(),
+  turnRight: new Set<string>(),
+  boost: new Set<string>(),
+};
+
+const btnRefs: Partial<Record<keyof DrivingInput, HTMLButtonElement | null>> = {};
+
+function setBtnRef(action: keyof DrivingInput) {
+  return (el: unknown) => {
+    btnRefs[action] = el instanceof HTMLButtonElement ? el : null;
+  };
+}
+
+function isActionHeldByPointer(action: keyof DrivingInput): boolean {
+  for (const heldAction of activePointers.values()) {
+    if (heldAction === action) return true;
+  }
+  return false;
+}
+
+function syncAction(key: keyof DrivingInput) {
+  const nextVal = isActionHeldByPointer(key) || keySets[key].size > 0;
+  if (currentInput[key] === nextVal) return;
+
+  currentInput[key] = nextVal;
+  btnRefs[key]?.classList.toggle('is-pressed', nextVal);
+  emit('input-change', { [key]: nextVal });
+}
+
+function syncAll() {
+  (Object.keys(currentInput) as (keyof DrivingInput)[]).forEach(syncAction);
+}
+
+function releaseAll() {
+  activePointers.clear();
+  (Object.keys(keySets) as (keyof DrivingInput)[]).forEach((key) => {
+    keySets[key].clear();
+    syncAction(key);
+  });
+}
+
+function onBarPointerDown(e: PointerEvent) {
+  const target = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('[data-action]');
+  const action = target?.dataset.action as keyof DrivingInput | undefined;
+  if (!action) return;
+
+  e.preventDefault();
+  activePointers.set(e.pointerId, action);
+  syncAction(action);
+}
+
+function onBarPointerMove(e: PointerEvent) {
+  if (!activePointers.has(e.pointerId)) return;
+
+  const prevAction = activePointers.get(e.pointerId)!;
+  const elUnderPointer = document.elementFromPoint(e.clientX, e.clientY);
+  const btn = elUnderPointer?.closest<HTMLButtonElement>('[data-action]');
+  const nextAction = btn?.dataset.action as keyof DrivingInput | undefined;
+
+  if (nextAction && nextAction !== prevAction) {
+    activePointers.set(e.pointerId, nextAction);
+    syncAction(prevAction);
+    syncAction(nextAction);
+  }
+}
+
+function onGlobalPointerEnd(e: PointerEvent) {
+  const action = activePointers.get(e.pointerId);
+  if (!action) return;
+
+  activePointers.delete(e.pointerId);
+  syncAction(action);
+}
+
+function resolveActionFromEvent(e: KeyboardEvent): keyof DrivingInput | null {
+  const code = e.code || e.key;
+
+  if (
+    code === 'ControlLeft' ||
+    code === 'ControlRight' ||
+    e.key === 'Control' ||
+    code === 'ArrowUp' ||
+    code === 'KeyW'
+  ) {
+    return 'accelerate';
+  }
+
+  if (code === 'ArrowDown' || code === 'KeyS') {
+    return 'brake';
+  }
+
+  if (code === 'ArrowLeft' || code === 'KeyA') {
+    return 'turnLeft';
+  }
+
+  if (code === 'ArrowRight' || code === 'KeyD') {
+    return 'turnRight';
+  }
+
+  if (code === 'ShiftLeft' || code === 'ShiftRight' || code === 'Space') {
+    return 'boost';
+  }
+
+  return null;
+}
+
+function normalizeKeyToken(e: KeyboardEvent): string {
+  if (e.code) return e.code;
+  if (e.key === 'Control') return 'ControlLeft';
+  return e.key;
+}
+
+function handleKeyDown(e: KeyboardEvent) {
+  if (!props.enableKeyboard) return;
+
+  const action = resolveActionFromEvent(e);
+  if (!action) return;
+
+  if (!e.altKey && !e.metaKey) {
+    e.preventDefault();
+  }
+
+  if (e.repeat) return;
+
+  keySets[action].add(normalizeKeyToken(e));
+  syncAction(action);
+}
+
+function handleKeyUp(e: KeyboardEvent) {
+  if (!props.enableKeyboard) return;
+
+  const action = resolveActionFromEvent(e);
+  if (action) {
+    keySets[action].delete(normalizeKeyToken(e));
+    syncAction(action);
+  }
+
+  if (
+    !e.ctrlKey &&
+    (keySets.accelerate.has('ControlLeft') || keySets.accelerate.has('ControlRight'))
+  ) {
+    keySets.accelerate.delete('ControlLeft');
+    keySets.accelerate.delete('ControlRight');
+    syncAction('accelerate');
+  }
+}
+
+function handleVisibilityChange() {
+  if (document.hidden) {
+    releaseAll();
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('blur', releaseAll);
+  document.addEventListener('visibilitychange', handleVisibilityChange);
+  window.addEventListener('keydown', handleKeyDown, { passive: false });
+  window.addEventListener('keyup', handleKeyUp);
+  window.addEventListener('pointerup', onGlobalPointerEnd);
+  window.addEventListener('pointercancel', onGlobalPointerEnd);
+  syncAll();
+});
+
+onBeforeUnmount(() => {
+  releaseAll();
+  window.removeEventListener('blur', releaseAll);
+  document.removeEventListener('visibilitychange', handleVisibilityChange);
+  window.removeEventListener('keydown', handleKeyDown);
+  window.removeEventListener('keyup', handleKeyUp);
+  window.removeEventListener('pointerup', onGlobalPointerEnd);
+  window.removeEventListener('pointercancel', onGlobalPointerEnd);
+});
+</script>
+
+<style scoped>
+.controls-bar {
+  touch-action: none;
+  background: rgba(15, 23, 42, 0.88);
+  border-top: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.control-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  will-change: transform, background-color;
+  transition:
+    transform 0.04s linear,
+    background-color 0.04s linear;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+.control-btn--lg {
+  width: 60px;
+  height: 60px;
+}
+
+.control-btn--md {
+  width: 48px;
+  height: 48px;
+}
+
+.control-btn--steer {
+  background: #212121;
+  color: #ffffff;
+}
+.control-btn--steer.is-pressed {
+  background: #ffb300;
+  color: #212121;
+}
+
+.control-btn--boost {
+  background: #ff8f00;
+  color: #212121;
+}
+.control-btn--boost.is-pressed {
+  background: #ffca28;
+  color: #111827;
+}
+
+.control-btn--brake {
+  background: #424242;
+  color: #ffffff;
+}
+.control-btn--brake.is-pressed {
+  background: #d32f2f;
+  color: #ffffff;
+}
+
+.control-btn--accel {
+  background: #21ba45;
+  color: #ffffff;
+}
+.control-btn--accel.is-pressed {
+  background: #7cb342;
+  color: #ffffff;
+}
+
+.control-btn.is-pressed {
+  transform: scale(0.92);
+  box-shadow: 0 0 16px rgba(250, 204, 21, 0.45);
+}
+
+.control-label {
+  margin-top: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #cbd5e1;
+  pointer-events: none;
+}
+</style>

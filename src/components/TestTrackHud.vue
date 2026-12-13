@@ -1,0 +1,101 @@
+<template>
+  <q-card flat bordered class="bg-grey-10 text-white q-pa-sm">
+    <div class="row items-center justify-between q-col-gutter-sm">
+      <div class="col-auto">
+        <div class="text-caption text-grey-4">TEMPO DA PROVA</div>
+        <div class="text-h6 text-weight-bold text-amber-4">
+          {{ formattedElapsed }}
+          <span class="text-caption text-grey-4">/ {{ formattedTarget }}</span>
+        </div>
+      </div>
+
+      <div class="col-auto">
+        <div class="text-caption text-grey-4">COLISÕES</div>
+        <div
+          class="text-h6 text-weight-bold"
+          :class="collisions >= maxCollisions - 1 ? 'text-negative' : 'text-white'"
+        >
+          {{ collisions }} / {{ maxCollisions }}
+        </div>
+      </div>
+
+      <div class="col-auto">
+        <div class="text-caption text-grey-4">CHECKPOINTS</div>
+        <div class="text-h6 text-weight-bold text-light-blue-3">
+          {{ checkpointsCompleted }} / {{ checkpointsTotal }}
+        </div>
+      </div>
+
+      <div class="col-auto row items-center q-gutter-xs">
+        <q-btn
+          v-if="status === 'idle'"
+          color="amber-8"
+          text-color="grey-10"
+          icon="play_arrow"
+          label="Iniciar Prova"
+          unelevated
+          @click="emit('start')"
+        />
+
+        <q-btn
+          v-else
+          color="grey-8"
+          text-color="white"
+          icon="replay"
+          label="Reiniciar"
+          unelevated
+          @click="emit('restart')"
+        />
+
+        <q-btn
+          flat
+          round
+          color="grey-3"
+          :icon="muted ? 'volume_off' : 'volume_up'"
+          @click="emit('toggleMute')"
+        >
+          <q-tooltip>{{ muted ? 'Ativar som' : 'Silenciar' }}</q-tooltip>
+        </q-btn>
+      </div>
+    </div>
+
+    <q-linear-progress
+      class="q-mt-sm"
+      rounded
+      size="8px"
+      :value="timeProgress"
+      :color="timeProgress > 0.8 ? 'negative' : 'amber-6'"
+      track-color="grey-8"
+    />
+  </q-card>
+</template>
+
+<script setup lang="ts">
+import { computed } from 'vue';
+import type { TestTrackStatus } from '../types/testTrack.types';
+
+const props = defineProps<{
+  status: TestTrackStatus;
+  elapsedTimeMs: number;
+  targetTimeMs: number;
+  collisions: number;
+  maxCollisions: number;
+  checkpointsCompleted: number;
+  checkpointsTotal: number;
+  muted: boolean;
+}>();
+
+const emit = defineEmits<{
+  start: [];
+  restart: [];
+  toggleMute: [];
+}>();
+
+const formattedElapsed = computed(() => (props.elapsedTimeMs / 1000).toFixed(1) + 's');
+const formattedTarget = computed(() => (props.targetTimeMs / 1000).toFixed(0) + 's');
+
+const timeProgress = computed(() => {
+  if (props.targetTimeMs <= 0) return 0;
+  return Math.min(1, props.elapsedTimeMs / props.targetTimeMs);
+});
+</script>
