@@ -3,7 +3,6 @@ import type { CarDefinition, CarId, CarVisualState } from '../types/car.types';
 export const CAR_ATLAS_COLS = 4;
 export const CAR_ATLAS_ROWS = 4;
 
-/** Mapeamento das colunas (0..3) em AtlasCarros.png */
 export const CAR_VISUAL_STATES: Record<'idle' | 'boost' | 'drift' | 'damage', CarVisualState> = {
   idle: 0,
   boost: 1,

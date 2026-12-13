@@ -88,6 +88,7 @@
     </div>
   </q-page>
 </template>
+
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import CarSelectorBar from '../components/CarSelectorBar.vue';
@@ -153,12 +154,14 @@ function handleTouchInput(patch: Partial<DrivingInput>): void {
 
 function handleStartTest(): void {
   resultModalOpen.value = false;
+  soundFX.stopEngineSound();
   loopInstance?.resetCar();
   testTrack.startTestTrack();
 }
 
 function handleRestartTest(): void {
   resultModalOpen.value = false;
+  soundFX.stopEngineSound();
   loopInstance?.resetCar();
   testTrack.startTestTrack();
 }
@@ -166,16 +169,19 @@ function handleRestartTest(): void {
 function handleSelectCar(carId: CarId): void {
   if (testTrack.status.value === 'running') return;
   selectedCarId.value = carId;
+  soundFX.stopEngineSound();
   loopInstance?.resetCar();
   testTrack.resetTrackState();
 }
 
 function handleGoToRace(): void {
   resultModalOpen.value = false;
+  soundFX.stopEngineSound();
 }
 
 function handleBackToGarage(): void {
   resultModalOpen.value = false;
+  soundFX.stopEngineSound();
   loopInstance?.resetCar();
   testTrack.resetTrackState();
 }
@@ -185,6 +191,7 @@ function openResultIfFinished(): void {
     (testTrack.status.value === 'passed' || testTrack.status.value === 'failed') &&
     testTrack.lastResult.value
   ) {
+    soundFX.stopEngineSound();
     resultModalOpen.value = true;
   }
 }
@@ -211,18 +218,29 @@ onMounted(async () => {
         openResultIfFinished();
       },
       onCheckpointPass: (x, y) => {
+        const prevCompleted = testTrack.checkpointsCompleted.value;
         testTrack.checkCheckpointProgress(x, y);
+        if (testTrack.checkpointsCompleted.value > prevCompleted) {
+          soundFX.playCheckpoint();
+        }
       },
       onCollision: (obstacleId) => {
         testTrack.registerCollision(obstacleId, selectedCarId.value);
+        soundFX.playCollision();
         openResultIfFinished();
       },
       onCheckFinish: (x, y) => {
         testTrack.checkFinishLine(x, y, selectedCarId.value);
+        if (testTrack.status.value === 'passed') {
+          soundFX.playPass();
+        } else if (testTrack.status.value === 'failed') {
+          soundFX.playFail();
+        }
         openResultIfFinished();
       },
       onBoostStart: () => soundFX.playBoost(),
       onDriftStart: () => soundFX.playDrift(),
+      onEngineTelemetry: (telemetry) => soundFX.updateEngineSound(telemetry),
     });
 
     loopInstance = loop;
@@ -239,5 +257,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('keyup', onKeyUp);
   loopInstance?.stop();
   loopInstance = null;
+  soundFX.stopEngineSound();
+  soundFX.dispose();
 });
 </script>

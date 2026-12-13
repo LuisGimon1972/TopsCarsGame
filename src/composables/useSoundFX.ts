@@ -1,11 +1,33 @@
 import { ref } from 'vue';
 
+export interface EngineSoundTelemetry {
+  speed: number;
+  maxSpeed: number;
+  accelerating: boolean;
+  braking: boolean;
+  boosting: boolean;
+  drifting: boolean;
+  active: boolean;
+}
+
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private muted = false;
 
+  // Nós de áudio contínuo do motor
+  private engineMainOsc: OscillatorNode | null = null;
+  private engineSubOsc: OscillatorNode | null = null;
+  private engineFilter: BiquadFilterNode | null = null;
+  private engineGain: GainNode | null = null;
+
+  // Controle de intervalo para efeitos contínuos em andamento (derrapagem / vento)
+  private lastSkidTimestamp = 0;
+
   public setMuted(value: boolean): void {
     this.muted = value;
+    if (this.muted) {
+      this.stopEngine();
+    }
   }
 
   public isMuted(): boolean {
@@ -29,6 +51,155 @@ class SoundEngine {
     }
 
     return this.ctx;
+  }
+
+  private ensureEngineNodes(ctx: AudioContext): void {
+    if (this.engineMainOsc && this.engineSubOsc && this.engineFilter && this.engineGain) {
+      return;
+    }
+
+    const now = ctx.currentTime;
+
+    // Oscilador principal (ronco metálico do motor)
+    const mainOsc = ctx.createOscillator();
+    mainOsc.type = 'sawtooth';
+    mainOsc.frequency.setValueAtTime(52, now);
+
+    // Oscilador subgrave (peso do escapamento)
+    const subOsc = ctx.createOscillator();
+    subOsc.type = 'triangle';
+    subOsc.frequency.setValueAtTime(26, now);
+
+    // Filtro passa-baixa que abre conforme o giro/aceleração
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(220, now);
+    filter.Q.setValueAtTime(2.4, now);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+
+    mainOsc.connect(filter);
+    subOsc.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+
+    mainOsc.start(now);
+    subOsc.start(now);
+
+    this.engineMainOsc = mainOsc;
+    this.engineSubOsc = subOsc;
+    this.engineFilter = filter;
+    this.engineGain = gain;
+  }
+
+  /**
+   * Atualiza o som contínuo do motor e efeitos dinâmicos a cada frame do jogo.
+   */
+  public updateEngine(telemetry: EngineSoundTelemetry): void {
+    if (this.muted || !telemetry.active) {
+      this.stopEngine();
+      return;
+    }
+
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    this.ensureEngineNodes(ctx);
+    if (!this.engineMainOsc || !this.engineSubOsc || !this.engineFilter || !this.engineGain) {
+      return;
+    }
+
+    const now = ctx.currentTime;
+    const safeMax = Math.max(1, telemetry.maxSpeed);
+    const ratio = Math.max(0, Math.min(1.3, telemetry.speed / safeMax));
+
+    // Simula troca de marchas (4 marchas virtuais) para soar como motor de corrida
+    const gearCount = 4;
+    const scaledGear = Math.min(gearCount - 0.001, ratio * gearCount);
+    const gearIndex = Math.floor(scaledGear);
+    const gearProgress = scaledGear - gearIndex;
+
+    const baseIdleFreq = 46 + gearIndex * 14;
+    const revSpan = 72 + gearIndex * 12;
+    const boostBonus = telemetry.boosting ? 28 : 0;
+    const throttleBonus = telemetry.accelerating ? 14 : telemetry.braking ? -8 : 0;
+
+    const targetMainFreq = Math.max(
+      38,
+      baseIdleFreq + gearProgress * revSpan + boostBonus + throttleBonus,
+    );
+    const targetSubFreq = targetMainFreq * 0.5;
+
+    // Abertura do filtro e volume conforme aceleração e velocidade
+    const targetCutoff =
+      180 + ratio * 620 + (telemetry.accelerating ? 260 : 0) + (telemetry.boosting ? 420 : 0);
+
+    const targetVolume =
+      0.028 +
+      ratio * 0.042 +
+      (telemetry.accelerating ? 0.022 : 0) +
+      (telemetry.boosting ? 0.025 : 0);
+
+    this.engineMainOsc.frequency.setTargetAtTime(targetMainFreq, now, 0.045);
+    this.engineSubOsc.frequency.setTargetAtTime(targetSubFreq, now, 0.045);
+    this.engineFilter.frequency.setTargetAtTime(targetCutoff, now, 0.06);
+    this.engineGain.gain.setTargetAtTime(targetVolume, now, 0.06);
+
+    // Efeito contínuo de pneu cantando enquanto estiver derrapando em alta velocidade
+    if (telemetry.drifting && telemetry.speed > 130) {
+      const perfNow = performance.now();
+      if (perfNow - this.lastSkidTimestamp > 140) {
+        this.lastSkidTimestamp = perfNow;
+        this.playTireScreech();
+      }
+    }
+  }
+
+  public stopEngine(): void {
+    if (!this.ctx) return;
+
+    if (this.engineGain) {
+      try {
+        this.engineGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.04);
+      } catch {
+        // Ignora caso o contexto já esteja fechado
+      }
+    }
+  }
+
+  private playTireScreech(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const bufferSize = Math.floor(ctx.sampleRate * 0.13);
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.65));
+    }
+
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const bandpass = ctx.createBiquadFilter();
+    bandpass.type = 'bandpass';
+    bandpass.frequency.setValueAtTime(1450, now);
+    bandpass.Q.setValueAtTime(4.5, now);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.045, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+
+    noise.connect(bandpass);
+    bandpass.connect(gain);
+    gain.connect(ctx.destination);
+
+    noise.start(now);
+    noise.stop(now + 0.13);
   }
 
   public playBoost(): void {
@@ -126,6 +297,7 @@ class SoundEngine {
   }
 
   public playPass(): void {
+    this.stopEngine();
     const ctx = this.ensureContext();
     if (!ctx) return;
 
@@ -151,6 +323,7 @@ class SoundEngine {
   }
 
   public playFail(): void {
+    this.stopEngine();
     const ctx = this.ensureContext();
     if (!ctx) return;
 
@@ -176,6 +349,28 @@ class SoundEngine {
   }
 
   public dispose(): void {
+    this.stopEngine();
+    if (this.engineMainOsc) {
+      try {
+        this.engineMainOsc.stop();
+        this.engineMainOsc.disconnect();
+      } catch {
+        // Ignora
+      }
+      this.engineMainOsc = null;
+    }
+    if (this.engineSubOsc) {
+      try {
+        this.engineSubOsc.stop();
+        this.engineSubOsc.disconnect();
+      } catch {
+        // Ignora
+      }
+      this.engineSubOsc = null;
+    }
+    this.engineFilter = null;
+    this.engineGain = null;
+
     if (this.ctx) {
       void this.ctx.close();
       this.ctx = null;
@@ -196,6 +391,8 @@ export function useSoundFX() {
   return {
     muted,
     toggleMute,
+    updateEngineSound: (telemetry: EngineSoundTelemetry) => engine.updateEngine(telemetry),
+    stopEngineSound: () => engine.stopEngine(),
     playBoost: () => engine.playBoost(),
     playDrift: () => engine.playDrift(),
     playCheckpoint: () => engine.playCheckpoint(),

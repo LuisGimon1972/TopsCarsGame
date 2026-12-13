@@ -1,4 +1,5 @@
 import { TRACK_OBSTACLE_SPRITES } from '../config/testTrack.config';
+import type { EngineSoundTelemetry } from '../composables/useSoundFX';
 import type { CarDefinition, CarVisualState } from '../types/car.types';
 import type {
   TestTrackConfig,
@@ -22,6 +23,7 @@ export interface TestTrackLoopCallbacks {
   onCheckFinish: (x: number, y: number) => void;
   onBoostStart?: () => void;
   onDriftStart?: () => void;
+  onEngineTelemetry?: (telemetry: EngineSoundTelemetry) => void;
 }
 
 export class TestTrackLoop {
@@ -56,6 +58,16 @@ export class TestTrackLoop {
   public resetCar(): void {
     this.carState = this.createInitialCarState();
     this.visualState = 0;
+    const carDef = this.callbacks.getCarDef();
+    this.callbacks.onEngineTelemetry?.({
+      speed: 0,
+      maxSpeed: carDef.stats.maxSpeed,
+      accelerating: false,
+      braking: false,
+      boosting: false,
+      drifting: false,
+      active: false,
+    });
   }
 
   public start(): void {
@@ -82,6 +94,16 @@ export class TestTrackLoop {
       window.cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    const carDef = this.callbacks.getCarDef();
+    this.callbacks.onEngineTelemetry?.({
+      speed: 0,
+      maxSpeed: carDef.stats.maxSpeed,
+      accelerating: false,
+      braking: false,
+      boosting: false,
+      drifting: false,
+      active: false,
+    });
   }
 
   private update(deltaMs: number, deltaSec: number): void {
@@ -95,12 +117,13 @@ export class TestTrackLoop {
     }
 
     if (status === 'running') {
+      const input = this.callbacks.getInput();
       this.callbacks.onTickTimer(deltaMs);
 
       this.visualState = stepCarPhysics(
         this.carState,
         carDef,
-        this.callbacks.getInput(),
+        input,
         obstacles,
         this.config.worldWidth,
         this.config.worldHeight,
@@ -115,9 +138,19 @@ export class TestTrackLoop {
         {
           config: this.config,
           checkpoints,
-          roadHalfWidth: 38,
+          roadHalfWidth: 68,
         },
       );
+
+      this.callbacks.onEngineTelemetry?.({
+        speed: this.carState.speed,
+        maxSpeed: carDef.stats.maxSpeed,
+        accelerating: input.accelerate,
+        braking: input.brake,
+        boosting: this.carState.boosting,
+        drifting: this.carState.drifting,
+        active: true,
+      });
 
       this.callbacks.onCheckpointPass(this.carState.x, this.carState.y);
       this.callbacks.onCheckFinish(this.carState.x, this.carState.y);
@@ -127,6 +160,16 @@ export class TestTrackLoop {
       this.carState.vy = 0;
       this.carState.speed = 0;
       this.visualState = 0;
+
+      this.callbacks.onEngineTelemetry?.({
+        speed: 0,
+        maxSpeed: carDef.stats.maxSpeed,
+        accelerating: false,
+        braking: false,
+        boosting: false,
+        drifting: false,
+        active: false,
+      });
     }
   }
 
