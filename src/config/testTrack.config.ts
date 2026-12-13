@@ -29,26 +29,30 @@ export const TRACK_OBSTACLE_SPRITES: Record<TrackObstacleType, SpriteCoord> = {
 export const TEST_TRACK_CONFIG: TestTrackConfig = {
   id: 'top-gear-qualification-01',
   title: 'Fase de Prova — Circuito de Qualificação',
-  targetTimeMs: 35000, // 35s para concluir a prova
+  targetTimeMs: 45000, // 35s para concluir a prova
   maxCollisions: 5, // Máximo de 5 colisões antes de reprovar
   collisionPenaltyMs: 1500, // +1.5s de penalidade por batida
-  worldWidth: 1600,
-  worldHeight: 1100,
+  worldWidth: 4800,
+  worldHeight: 3200,
   spawn: {
-    x: 160,
-    y: 550,
+    x: 320,
+    y: 1600,
     angle: 0,
   },
   finishZone: {
-    x: 1440,
-    y: 550,
-    radius: 75,
+    x: 4460,
+    y: 1520,
+    radius: 85,
   },
   checkpoints: [
-    { id: 1, x: 520, y: 340, radius: 68 },
-    { id: 2, x: 920, y: 760, radius: 68 },
-    { id: 3, x: 1220, y: 420, radius: 68 },
+    { id: 1, x: 1050, y: 1220, radius: 74 },
+    { id: 2, x: 1750, y: 540, radius: 74 },
+    { id: 3, x: 2350, y: 1580, radius: 74 },
+    { id: 4, x: 2050, y: 2620, radius: 74 },
+    { id: 5, x: 3080, y: 2680, radius: 74 },
+    { id: 6, x: 3560, y: 1680, radius: 74 },
+    { id: 7, x: 3320, y: 680, radius: 74 },
+    { id: 8, x: 4120, y: 860, radius: 74 },
   ],
-  // Obstáculos removidos temporariamente para teste livre da pista
   obstacles: [],
 };

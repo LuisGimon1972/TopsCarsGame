@@ -35,7 +35,7 @@ interface HoodPalette {
 }
 
 const forwardTrackers = new WeakMap<CanvasRenderingContext2D, ForwardTracker>();
-const MAX_TRAIL_POINTS = 260;
+const MAX_TRAIL_POINTS = 650;
 
 function updateTrackProgress(
   ctx: CanvasRenderingContext2D,
@@ -934,7 +934,7 @@ export function renderTestTrackFrame(params: RenderFrameParams): void {
   const h = Math.max(1, viewportHeight);
   const horizonY = h * 0.42;
   const roadHeight = Math.max(1, h - horizonY);
-  const maxViewDist = 950;
+  const maxViewDist = 2550;
 
   ctx.clearRect(0, 0, w, h);
 
@@ -995,8 +995,9 @@ export function renderTestTrackFrame(params: RenderFrameParams): void {
   };
 
   const treeCount = 10;
-  const treePhase = (monotonicForward * 0.0028) % 1;
-  const treeCycleIndex = Math.floor(monotonicForward * 0.0028);
+  // Nas animações de profundidade das árvores e faixas (dentro de renderTestTrackFrame):
+  const treePhase = (monotonicForward * 0.0014) % 1;
+  const treeCycleIndex = Math.floor(monotonicForward * 0.0014);
 
   const sideTrees: Array<{
     screenX: number;
@@ -1093,7 +1094,7 @@ export function renderTestTrackFrame(params: RenderFrameParams): void {
   }
 
   const dashCycle = 30;
-  const dashOffset = -(monotonicForward * 0.16) % dashCycle;
+  const dashOffset = -(monotonicForward * 0.09) % dashCycle;
   ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
   ctx.lineWidth = 3;
   ctx.setLineDash([16, 14]);
@@ -1125,7 +1126,7 @@ export function renderTestTrackFrame(params: RenderFrameParams): void {
     }
 
     const depth = Math.max(0, Math.min(1, 1 - dist / maxViewDist));
-    const perspectiveY = Math.pow(depth, 1.35);
+    const perspectiveY = Math.pow(depth, 1.55);
     const screenY = horizonY + perspectiveY * (roadHeight - 40);
     const scale = 0.22 + perspectiveY * 1.15;
 

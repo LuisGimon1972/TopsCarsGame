@@ -94,16 +94,13 @@ function constrainCarInsideTrack(
     car.x = closestX + nx * roadHalfWidth;
     car.y = closestY + ny * roadHalfWidth;
 
-    // Alinha o rumo do carro com o segmento da pista ao tocar na guia
-    const diff = normalizeAngle(segAngle - car.angle);
-    car.angle = normalizeAngle(car.angle + diff * 0.45);
-
+    // Penaliza a velocidade ao raspar na mureta em vez de alinhar o carro sozinho
+    const scrapeSpeed = Math.max(car.speed * 0.72, input.accelerate ? maxSpeed * 0.28 : 40);
     const bfx = Math.cos(car.angle);
     const bfy = Math.sin(car.angle);
-    const keepSpeed = Math.max(car.speed * 0.9, input.accelerate ? maxSpeed * 0.48 : 85);
-    car.vx = bfx * keepSpeed;
-    car.vy = bfy * keepSpeed;
-    car.speed = keepSpeed;
+    car.vx = bfx * scrapeSpeed;
+    car.vy = bfy * scrapeSpeed;
+    car.speed = scrapeSpeed;
   }
 }
 
