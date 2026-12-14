@@ -19,9 +19,11 @@ export interface RenderCompetitionParams {
   checkpoints?: TrackCheckpoint[];
   roadHalfWidth?: number;
   matchConfig?: CompetitionMatchConfig;
+  /** Tempo restante da contagem regressiva (ex.: 5 a 0). Quando > 0, exibe 5-4-3-2-1 */
+  countdownSeconds?: number;
   /** Escala opcional para adaptar o tamanho visual do rival à câmera/tela */
   worldScale?: number;
-  /** Projeção opcional fornecida pelo renderer principal da pista para alinhamento exato */
+  /** Projeção opcional fornecida pelo renderer principal da pista */
   projectWorldToScreen?: (worldX: number, worldY: number) => ProjectedScreenPoint | null;
   /** Sprite/atlas opcional do carro rival (caso não seja passado, usa desenho vetorial) */
   rivalSpriteImage?: HTMLImageElement | HTMLCanvasElement | null;
@@ -29,10 +31,10 @@ export interface RenderCompetitionParams {
   onRivalTouchPlayer?: (distancePx: number) => void;
 }
 
-interface AiLaneProjection {
+interface AiTrackMetrics {
   laneOffsetNorm: number;
   curveAngle: number;
-  forwardDiff: number;
+  trackProgress: number;
   trackAngle: number;
 }
 
@@ -86,24 +88,19 @@ function formatRaceTime(seconds: number): string {
 }
 
 /**
- * Projeta a posição da IA no sistema da pista (faixa lateral, curvatura e avanço relativo)
- * usando os checkpoints sequenciais como referência geométrica.
+ * Avalia a posição do rival na geometria da pista de forma independente do jogador.
  */
-function projectAiAlongTrack(
+function evaluateRivalOnTrack(
   rivalX: number,
   rivalY: number,
-  playerX: number,
-  playerY: number,
   checkpoints: TrackCheckpoint[] | undefined,
   roadHalfWidth: number,
-): AiLaneProjection {
+): AiTrackMetrics {
   if (!checkpoints || checkpoints.length < 2) {
-    const dx = rivalX - playerX;
-    const dy = rivalY - playerY;
     return {
-      laneOffsetNorm: clamp(dx / Math.max(1, roadHalfWidth * 2), -0.35, 0.35),
+      laneOffsetNorm: clamp(rivalX / Math.max(1, roadHalfWidth * 2), -0.35, 0.35),
       curveAngle: 0,
-      forwardDiff: dy,
+      trackProgress: 0.5,
       trackAngle: 0,
     };
   }
@@ -148,13 +145,13 @@ function projectAiAlongTrack(
   const nextAngle = Math.atan2(nextSeg.y - segB.y, nextSeg.x - segB.x);
   const curveAngle = clamp(normalizeAngle(nextAngle - segAngle), -0.45, 0.45);
 
-  const forwardDiff =
-    (rivalX - playerX) * Math.cos(segAngle) + (rivalY - playerY) * Math.sin(segAngle);
+  const totalSegments = Math.max(1, checkpoints.length - 1);
+  const trackProgress = clamp((bestSegIdx + bestT) / totalSegments, 0, 1);
 
   return {
     laneOffsetNorm,
     curveAngle,
-    forwardDiff,
+    trackProgress,
     trackAngle: segAngle,
   };
 }
@@ -246,7 +243,6 @@ function drawRivalSpriteIfAvailable(
   const spriteH = 'height' in sprite ? sprite.height : 0;
   if (spriteW <= 0 || spriteH <= 0) return false;
 
-  // Suporta sprite sheet em grade (ex.: 4 colunas x 2 linhas) ou imagem única
   const cols =
     readOptionalNumber(matchConfig?.rivalCarDef, ['cols', 'atlasCols', 'framesPerRow']) ?? 1;
   const rows =
@@ -300,8 +296,8 @@ export function renderCompetitionOverlay(params: RenderCompetitionParams): void 
     checkpoints,
     roadHalfWidth = 68,
     matchConfig,
+    countdownSeconds = 0,
     worldScale = 1,
-    projectWorldToScreen,
     rivalSpriteImage,
     onRivalTouchPlayer,
   } = params;
@@ -323,69 +319,68 @@ export function renderCompetitionOverlay(params: RenderCompetitionParams): void 
     readOptionalNonEmptyString(matchConfig?.rivalCarDef, ['name', 'label', 'id']) ??
     'RIVAL (2ª FILA)';
 
+  const isCountingDown = countdownSeconds > 0;
+  const countdownDigit = Math.max(1, Math.min(5, Math.ceil(countdownSeconds)));
+
   const dx = rival.x - playerPhysics.x;
   const dy = rival.y - playerPhysics.y;
   const distancePx = Math.hypot(dx, dy);
 
   const touchThresholdPx = 48;
-  const isTouchingPlayer = distancePx <= touchThresholdPx;
+  const isTouchingPlayer = !isCountingDown && distancePx <= touchThresholdPx;
   if (isTouchingPlayer) {
     onRivalTouchPlayer?.(distancePx);
   }
 
-  const aiTrack = projectAiAlongTrack(
-    rival.x,
-    rival.y,
-    playerPhysics.x,
-    playerPhysics.y,
-    checkpoints,
-    roadHalfWidth,
-  );
-
-  // Prioriza projeção direta do mundo/pista quando disponível; caso contrário usa projeção pela faixa da pista
-  const externalProjection = projectWorldToScreen?.(rival.x, rival.y) ?? null;
+  // Avaliação geométrica da pista e da IA independente do carro do jogador
+  const aiTrack = evaluateRivalOnTrack(rival.x, rival.y, checkpoints, roadHalfWidth);
 
   let screenX: number;
   let screenY: number;
   let visualScale: number;
   let turnAngle: number;
 
-  if (
-    externalProjection &&
-    Number.isFinite(externalProjection.x) &&
-    Number.isFinite(externalProjection.y)
-  ) {
-    screenX = externalProjection.x;
-    screenY = externalProjection.y;
-    const baseScale = externalProjection.scale ?? 1;
-    visualScale = Math.max(0.6, baseScale * worldScale);
-    turnAngle = clamp(
-      externalProjection.angle ?? normalizeAngle(rival.angle - aiTrack.trackAngle),
-      -0.45,
-      0.45,
-    );
-  } else {
-    const forwardNorm = clamp(aiTrack.forwardDiff / 650, -1, 1);
-    const depth = clamp(0.46 - forwardNorm * 0.24, 0.2, 0.68);
+  // Faixa vertical onde a pista é visível (abaixo do horizonte e acima do capô)
+  const horizonY = height * 0.49;
+  const hoodTopY = height * 0.76;
 
-    const minRoadY = height * 0.51;
-    const maxRoadY = height * 0.65;
-    screenY = clamp(lerp(minRoadY, maxRoadY, depth), minRoadY, maxRoadY);
-
-    // Largura da estrada proporcional à profundidade e centralizada na pista
-    const roadHalfScreenWidth = lerp(22, width * 0.165, depth);
-    const curveScreenShift = Math.sin(aiTrack.curveAngle) * roadHalfScreenWidth * 0.22;
+  if (isCountingDown) {
+    const startingDepth = 0.55;
+    screenY = lerp(horizonY + 8, hoodTopY - 24, startingDepth);
+    const roadHalfScreenWidth = lerp(24, width * 0.22, startingDepth);
+    const roadCenterX = width * 0.5;
     screenX = clamp(
-      width * 0.5 + curveScreenShift + aiTrack.laneOffsetNorm * roadHalfScreenWidth,
-      width * 0.5 - roadHalfScreenWidth * 0.82,
-      width * 0.5 + roadHalfScreenWidth * 0.82,
+      roadCenterX + roadHalfScreenWidth * 0.25,
+      roadCenterX - roadHalfScreenWidth * 0.72,
+      roadCenterX + roadHalfScreenWidth * 0.72,
+    );
+    visualScale = Math.max(0.62, lerp(0.62, 0.96, startingDepth) * worldScale);
+    turnAngle = clamp(-aiTrack.curveAngle * 0.25, -0.18, 0.18);
+  } else {
+    // Profundidade própria do rival ao longo da pista (independente do jogador)
+    const rivalHeadingWave = Math.sin(rival.angle) * 0.5 + 0.5;
+    const depth = clamp(0.25 + aiTrack.trackProgress * 0.25 + rivalHeadingWave * 0.12, 0.22, 0.62);
+
+    screenY = clamp(lerp(horizonY + 6, hoodTopY - 22, depth), horizonY + 6, hoodTopY - 22);
+
+    // Estimativa da largura do asfalto na altura screenY e deslocamento suave na curva
+    const roadHalfScreenWidth = lerp(22, width * 0.24, depth);
+    const curveCenterOffset = -Math.sin(aiTrack.curveAngle) * roadHalfScreenWidth * 0.25;
+    const roadCenterX = width * 0.5 + curveCenterOffset;
+
+    // Mantém o rival sempre dentro da faixa do asfalto (nunca no gramado)
+    const maxSafeLaneOffset = roadHalfScreenWidth * 0.65;
+    const desiredLaneX = aiTrack.laneOffsetNorm * roadHalfScreenWidth * 0.65;
+    screenX = clamp(
+      roadCenterX + desiredLaneX,
+      roadCenterX - maxSafeLaneOffset,
+      roadCenterX + maxSafeLaneOffset,
     );
 
-    visualScale = Math.max(0.72, lerp(0.72, 1.25, depth) * worldScale);
+    visualScale = Math.max(0.55, lerp(0.55, 0.98, depth) * worldScale);
 
-    // Giro suave acompanhando a curvatura da pista e a direção da IA
-    const aiRelativeToTrack = clamp(normalizeAngle(rival.angle - aiTrack.trackAngle), -0.35, 0.35);
-    turnAngle = clamp(-aiTrack.curveAngle * 0.55 + aiRelativeToTrack * 0.35, -0.36, 0.36);
+    // Inclinação acompanhando a curva do asfalto
+    turnAngle = clamp(-aiTrack.curveAngle * 0.35 + aiTrack.laneOffsetNorm * 0.12, -0.24, 0.24);
   }
 
   ctx.save();
@@ -408,7 +403,7 @@ export function renderCompetitionOverlay(params: RenderCompetitionParams): void 
   }
   ctx.restore();
 
-  const fontSize = Math.max(11, Math.round(12 * clamp(visualScale, 0.9, 1.15)));
+  const fontSize = Math.max(11, Math.round(12 * clamp(visualScale, 0.85, 1.1)));
   ctx.font = `bold ${fontSize}px sans-serif`;
   ctx.textAlign = 'center';
   const labelW = ctx.measureText(rivalLabel).width + 14;
@@ -420,6 +415,33 @@ export function renderCompetitionOverlay(params: RenderCompetitionParams): void 
   ctx.fillText(isTouchingPlayer ? `${rivalLabel} • COLISÃO!` : rivalLabel, 0, labelY);
 
   ctx.restore();
+
+  // Contagem regressiva 5 - 4 - 3 - 2 - 1 na largada
+  if (isCountingDown) {
+    ctx.save();
+    const boxW = 148;
+    const boxH = 88;
+    const boxX = (width - boxW) * 0.5;
+    const boxY = Math.max(24, height * 0.14);
+
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(boxX, boxY, boxW, boxH, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fde047';
+    ctx.font = 'bold 48px sans-serif';
+    ctx.fillText(String(countdownDigit), width * 0.5, boxY + 58);
+
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillText('LARGADA EM...', width * 0.5, boxY + 78);
+    ctx.restore();
+  }
 
   // HUD superior esquerdo
   ctx.save();

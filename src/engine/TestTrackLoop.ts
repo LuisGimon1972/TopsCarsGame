@@ -35,6 +35,7 @@ export class TestTrackLoop {
   private rafId: number | null = null;
   private lastTimestamp = 0;
   private lastRivalCollisionAt = 0;
+  private countdownRemainingSec = 0;
   private carState: CarPhysicsState;
   private visualState: CarVisualState = 0;
   private competitionState: CompetitionState;
@@ -47,6 +48,7 @@ export class TestTrackLoop {
   ) {
     this.carState = this.createInitialCarState();
     this.competitionState = this.createInitialRivalState();
+    this.resetCountdownIfNeeded();
   }
 
   private createInitialCarState(): CarPhysicsState {
@@ -74,14 +76,29 @@ export class TestTrackLoop {
     );
   }
 
+  private resetCountdownIfNeeded(): void {
+    const matchConfig = this.callbacks.getCompetitionMatchConfig?.();
+    this.countdownRemainingSec = matchConfig ? 5 : 0;
+  }
+
   public getCompetitionState(): CompetitionState {
     return this.competitionState;
+  }
+
+  public startCountdown(seconds = 5): void {
+    this.carState = this.createInitialCarState();
+    this.visualState = 0;
+    this.lastRivalCollisionAt = 0;
+    this.countdownRemainingSec = Math.max(0, seconds);
+    this.competitionState = this.createInitialRivalState();
+    this.callbacks.onCompetitionStateChange?.(this.competitionState);
   }
 
   public resetCar(): void {
     this.carState = this.createInitialCarState();
     this.visualState = 0;
     this.lastRivalCollisionAt = 0;
+    this.resetCountdownIfNeeded();
     this.competitionState = this.createInitialRivalState();
     this.callbacks.onCompetitionStateChange?.(this.competitionState);
 
@@ -145,6 +162,37 @@ export class TestTrackLoop {
     }
 
     if (status === 'running') {
+      if (matchConfig && this.countdownRemainingSec > 0) {
+        this.countdownRemainingSec = Math.max(0, this.countdownRemainingSec - deltaSec);
+        this.callbacks.onTickTimer(deltaMs);
+
+        // Mantém ambos alinhados e parados durante a contagem 5-4-3-2-1
+        this.carState.vx = 0;
+        this.carState.vy = 0;
+        this.carState.speed = 0;
+        this.visualState = 0;
+
+        this.competitionState = {
+          ...this.competitionState,
+          rival: {
+            ...this.competitionState.rival,
+            speed: 0,
+            visualState: 0,
+          },
+        };
+
+        this.callbacks.onEngineTelemetry?.({
+          speed: 0,
+          maxSpeed: carDef.stats.maxSpeed,
+          accelerating: false,
+          braking: false,
+          boosting: false,
+          drifting: false,
+          active: false,
+        });
+        return;
+      }
+
       const input = this.callbacks.getInput();
       this.callbacks.onTickTimer(deltaMs);
 
@@ -245,7 +293,7 @@ export class TestTrackLoop {
     });
 
     if (matchConfig) {
-      renderCompetitionOverlay({
+      const overlayParams = {
         ctx,
         width: this.canvas.width,
         height: this.canvas.height,
@@ -254,8 +302,9 @@ export class TestTrackLoop {
         checkpoints,
         roadHalfWidth: 68,
         matchConfig,
+        countdownSeconds: this.countdownRemainingSec,
         onRivalTouchPlayer: () => {
-          if (this.callbacks.getStatus() !== 'running') return;
+          if (this.callbacks.getStatus() !== 'running' || this.countdownRemainingSec > 0) return;
           const now = performance.now();
           if (now - this.lastRivalCollisionAt < 400) return;
           this.lastRivalCollisionAt = now;
@@ -264,7 +313,9 @@ export class TestTrackLoop {
           this.carState.speed = Math.max(0, this.carState.speed * 0.72);
           this.callbacks.onCollision('rival-car-collision');
         },
-      });
+      } as Parameters<typeof renderCompetitionOverlay>[0];
+
+      renderCompetitionOverlay(overlayParams);
     }
   }
 }
