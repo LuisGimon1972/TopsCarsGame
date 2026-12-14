@@ -1,6 +1,7 @@
 import { TRACK_OBSTACLE_SPRITES } from '../config/testTrack.config';
 import type { EngineSoundTelemetry } from '../composables/useSoundFX';
 import type { CarDefinition, CarVisualState } from '../types/car.types';
+import type { CompetitionMatchConfig, CompetitionState } from '../types/competition.types';
 import type {
   TestTrackConfig,
   TestTrackStatus,
@@ -9,7 +10,9 @@ import type {
 } from '../types/testTrack.types';
 import type { LoadedAtlases } from './AtlasLoader';
 import { renderTestTrackFrame } from './CanvasRenderer';
+import { renderCompetitionOverlay } from './CompetitionRenderer';
 import { stepCarPhysics, type CarPhysicsState, type DrivingInput } from './PhysicsStep';
+import { createInitialCompetitionState, stepCompetitionRival } from './RivalStep';
 
 export interface TestTrackLoopCallbacks {
   getStatus: () => TestTrackStatus;
@@ -17,10 +20,12 @@ export interface TestTrackLoopCallbacks {
   getCarDef: () => CarDefinition;
   getCheckpoints: () => TrackCheckpoint[];
   getObstacles: () => TrackObstacle[];
+  getCompetitionMatchConfig?: () => CompetitionMatchConfig | undefined;
   onTickTimer: (deltaMs: number) => void;
   onCheckpointPass: (x: number, y: number) => void;
   onCollision: (obstacleId: string) => void;
   onCheckFinish: (x: number, y: number) => void;
+  onCompetitionStateChange?: (state: CompetitionState) => void;
   onBoostStart?: () => void;
   onDriftStart?: () => void;
   onEngineTelemetry?: (telemetry: EngineSoundTelemetry) => void;
@@ -29,8 +34,10 @@ export interface TestTrackLoopCallbacks {
 export class TestTrackLoop {
   private rafId: number | null = null;
   private lastTimestamp = 0;
+  private lastRivalCollisionAt = 0;
   private carState: CarPhysicsState;
   private visualState: CarVisualState = 0;
+  private competitionState: CompetitionState;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -39,6 +46,7 @@ export class TestTrackLoop {
     private readonly callbacks: TestTrackLoopCallbacks,
   ) {
     this.carState = this.createInitialCarState();
+    this.competitionState = this.createInitialRivalState();
   }
 
   private createInitialCarState(): CarPhysicsState {
@@ -55,9 +63,28 @@ export class TestTrackLoop {
     };
   }
 
+  private createInitialRivalState(): CompetitionState {
+    const matchConfig = this.callbacks.getCompetitionMatchConfig?.();
+    const checkpoints = this.callbacks.getCheckpoints();
+    return createInitialCompetitionState(
+      this.config,
+      checkpoints,
+      matchConfig,
+      Boolean(matchConfig),
+    );
+  }
+
+  public getCompetitionState(): CompetitionState {
+    return this.competitionState;
+  }
+
   public resetCar(): void {
     this.carState = this.createInitialCarState();
     this.visualState = 0;
+    this.lastRivalCollisionAt = 0;
+    this.competitionState = this.createInitialRivalState();
+    this.callbacks.onCompetitionStateChange?.(this.competitionState);
+
     const carDef = this.callbacks.getCarDef();
     this.callbacks.onEngineTelemetry?.({
       speed: 0,
@@ -111,6 +138,7 @@ export class TestTrackLoop {
     const carDef = this.callbacks.getCarDef();
     const obstacles = this.callbacks.getObstacles();
     const checkpoints = this.callbacks.getCheckpoints();
+    const matchConfig = this.callbacks.getCompetitionMatchConfig?.();
 
     for (const obs of obstacles) {
       obs.sprite = TRACK_OBSTACLE_SPRITES[obs.type];
@@ -141,6 +169,28 @@ export class TestTrackLoop {
           roadHalfWidth: 68,
         },
       );
+
+      if (matchConfig) {
+        const prevPhase = this.competitionState.phase;
+        const prevStanding = this.competitionState.playerStanding;
+
+        this.competitionState = stepCompetitionRival({
+          dt: deltaSec,
+          state: this.competitionState,
+          config: this.config,
+          playerPhysics: this.carState,
+          checkpoints,
+          obstacles,
+          matchConfig,
+        });
+
+        if (
+          prevPhase !== this.competitionState.phase ||
+          prevStanding !== this.competitionState.playerStanding
+        ) {
+          this.callbacks.onCompetitionStateChange?.(this.competitionState);
+        }
+      }
 
       this.callbacks.onEngineTelemetry?.({
         speed: this.carState.speed,
@@ -177,6 +227,10 @@ export class TestTrackLoop {
     const ctx = this.canvas.getContext('2d');
     if (!ctx) return;
 
+    const checkpoints = this.callbacks.getCheckpoints();
+    const obstacles = this.callbacks.getObstacles();
+    const matchConfig = this.callbacks.getCompetitionMatchConfig?.();
+
     renderTestTrackFrame({
       ctx,
       viewportWidth: this.canvas.width,
@@ -186,8 +240,31 @@ export class TestTrackLoop {
       carPhysics: this.carState,
       carDef: this.callbacks.getCarDef(),
       carVisualState: this.visualState,
-      checkpoints: this.callbacks.getCheckpoints(),
-      obstacles: this.callbacks.getObstacles(),
+      checkpoints,
+      obstacles,
     });
+
+    if (matchConfig) {
+      renderCompetitionOverlay({
+        ctx,
+        width: this.canvas.width,
+        height: this.canvas.height,
+        competition: this.competitionState,
+        playerPhysics: this.carState,
+        checkpoints,
+        roadHalfWidth: 68,
+        matchConfig,
+        onRivalTouchPlayer: () => {
+          if (this.callbacks.getStatus() !== 'running') return;
+          const now = performance.now();
+          if (now - this.lastRivalCollisionAt < 400) return;
+          this.lastRivalCollisionAt = now;
+
+          this.carState.damageFlashMs = 220;
+          this.carState.speed = Math.max(0, this.carState.speed * 0.72);
+          this.callbacks.onCollision('rival-car-collision');
+        },
+      });
+    }
   }
 }

@@ -1,0 +1,482 @@
+import { CAR_VISUAL_STATES } from '../config/cars.config';
+import type { CompetitionMatchConfig, CompetitionState } from '../types/competition.types';
+import type { TrackCheckpoint } from '../types/testTrack.types';
+import type { CarPhysicsState } from './PhysicsStep';
+
+export interface ProjectedScreenPoint {
+  x: number;
+  y: number;
+  scale?: number;
+  angle?: number;
+}
+
+export interface RenderCompetitionParams {
+  ctx: CanvasRenderingContext2D;
+  width: number;
+  height: number;
+  competition: CompetitionState;
+  playerPhysics: CarPhysicsState;
+  checkpoints?: TrackCheckpoint[];
+  roadHalfWidth?: number;
+  matchConfig?: CompetitionMatchConfig;
+  /** Escala opcional para adaptar o tamanho visual do rival à câmera/tela */
+  worldScale?: number;
+  /** Projeção opcional fornecida pelo renderer principal da pista para alinhamento exato */
+  projectWorldToScreen?: (worldX: number, worldY: number) => ProjectedScreenPoint | null;
+  /** Sprite/atlas opcional do carro rival (caso não seja passado, usa desenho vetorial) */
+  rivalSpriteImage?: HTMLImageElement | HTMLCanvasElement | null;
+  /** Callback opcional quando o rival toca/colide com o carro do jogador */
+  onRivalTouchPlayer?: (distancePx: number) => void;
+}
+
+interface AiLaneProjection {
+  laneOffsetNorm: number;
+  curveAngle: number;
+  forwardDiff: number;
+  trackAngle: number;
+}
+
+function readOptionalNonEmptyString(obj: object | undefined, keys: string[]): string | undefined {
+  if (!obj) return undefined;
+  for (const key of keys) {
+    if (key in obj) {
+      const val = Reflect.get(obj, key);
+      if (typeof val === 'string' && val.trim().length > 0) {
+        return val;
+      }
+    }
+  }
+  return undefined;
+}
+
+function readOptionalNumber(obj: object | undefined, keys: string[]): number | undefined {
+  if (!obj) return undefined;
+  for (const key of keys) {
+    if (key in obj) {
+      const val = Reflect.get(obj, key);
+      if (typeof val === 'number' && Number.isFinite(val)) {
+        return val;
+      }
+    }
+  }
+  return undefined;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+function normalizeAngle(rad: number): number {
+  let a = rad;
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+function formatRaceTime(seconds: number): string {
+  const safe = Math.max(0, seconds);
+  const mins = Math.floor(safe / 60);
+  const secs = Math.floor(safe % 60);
+  const tenths = Math.floor((safe * 10) % 10);
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${tenths}`;
+}
+
+/**
+ * Projeta a posição da IA no sistema da pista (faixa lateral, curvatura e avanço relativo)
+ * usando os checkpoints sequenciais como referência geométrica.
+ */
+function projectAiAlongTrack(
+  rivalX: number,
+  rivalY: number,
+  playerX: number,
+  playerY: number,
+  checkpoints: TrackCheckpoint[] | undefined,
+  roadHalfWidth: number,
+): AiLaneProjection {
+  if (!checkpoints || checkpoints.length < 2) {
+    const dx = rivalX - playerX;
+    const dy = rivalY - playerY;
+    return {
+      laneOffsetNorm: clamp(dx / Math.max(1, roadHalfWidth * 2), -0.35, 0.35),
+      curveAngle: 0,
+      forwardDiff: dy,
+      trackAngle: 0,
+    };
+  }
+
+  let bestSegIdx = 0;
+  let bestDistSq = Infinity;
+  let bestT = 0;
+
+  for (let i = 0; i < checkpoints.length - 1; i++) {
+    const a = checkpoints[i]!;
+    const b = checkpoints[i + 1]!;
+    const abx = b.x - a.x;
+    const aby = b.y - a.y;
+    const abLenSq = abx * abx + aby * aby;
+    if (abLenSq < 0.0001) continue;
+
+    const t = clamp(((rivalX - a.x) * abx + (rivalY - a.y) * aby) / abLenSq, 0, 1);
+    const projX = a.x + abx * t;
+    const projY = a.y + aby * t;
+    const dSq = (rivalX - projX) ** 2 + (rivalY - projY) ** 2;
+
+    if (dSq < bestDistSq) {
+      bestDistSq = dSq;
+      bestSegIdx = i;
+      bestT = t;
+    }
+  }
+
+  const segA = checkpoints[bestSegIdx]!;
+  const segB = checkpoints[bestSegIdx + 1]!;
+  const trackCenterX = lerp(segA.x, segB.x, bestT);
+  const trackCenterY = lerp(segA.y, segB.y, bestT);
+
+  const segAngle = Math.atan2(segB.y - segA.y, segB.x - segA.x);
+  const normalX = -Math.sin(segAngle);
+  const normalY = Math.cos(segAngle);
+
+  const signedLateralPx = (rivalX - trackCenterX) * normalX + (rivalY - trackCenterY) * normalY;
+  const laneOffsetNorm = clamp(signedLateralPx / Math.max(24, roadHalfWidth), -0.35, 0.35);
+
+  const nextSeg = checkpoints[Math.min(checkpoints.length - 1, bestSegIdx + 2)] ?? segB;
+  const nextAngle = Math.atan2(nextSeg.y - segB.y, nextSeg.x - segB.x);
+  const curveAngle = clamp(normalizeAngle(nextAngle - segAngle), -0.45, 0.45);
+
+  const forwardDiff =
+    (rivalX - playerX) * Math.cos(segAngle) + (rivalY - playerY) * Math.sin(segAngle);
+
+  return {
+    laneOffsetNorm,
+    curveAngle,
+    forwardDiff,
+    trackAngle: segAngle,
+  };
+}
+
+function drawRivalCarShape(
+  ctx: CanvasRenderingContext2D,
+  scale: number,
+  bodyColor: string,
+  accentColor: string,
+  isColliding: boolean,
+): void {
+  const carW = 68 * scale;
+  const carH = 94 * scale;
+
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+  ctx.beginPath();
+  ctx.ellipse(0, carH * 0.14, carW * 0.55, carH * 0.34, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const wheelW = 10 * scale;
+  const wheelH = 20 * scale;
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(-carW * 0.54, -carH * 0.28, wheelW, wheelH);
+  ctx.fillRect(carW * 0.54 - wheelW, -carH * 0.28, wheelW, wheelH);
+  ctx.fillRect(-carW * 0.54, carH * 0.12, wheelW, wheelH);
+  ctx.fillRect(carW * 0.54 - wheelW, carH * 0.12, wheelW, wheelH);
+
+  ctx.fillStyle = isColliding ? '#f97316' : bodyColor;
+  ctx.strokeStyle = isColliding ? '#fef08a' : '#f8fafc';
+  ctx.lineWidth = Math.max(2, 2.4 * scale);
+
+  ctx.beginPath();
+  ctx.moveTo(-carW * 0.35, -carH * 0.45);
+  ctx.quadraticCurveTo(0, -carH * 0.54, carW * 0.35, -carH * 0.45);
+  ctx.lineTo(carW * 0.48, -carH * 0.12);
+  ctx.lineTo(carW * 0.48, carH * 0.32);
+  ctx.quadraticCurveTo(0, carH * 0.48, -carW * 0.48, carH * 0.32);
+  ctx.lineTo(-carW * 0.48, -carH * 0.12);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = accentColor;
+  ctx.fillRect(-carW * 0.11, -carH * 0.38, carW * 0.22, carH * 0.7);
+
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.moveTo(-carW * 0.31, -carH * 0.14);
+  ctx.lineTo(carW * 0.31, -carH * 0.14);
+  ctx.lineTo(carW * 0.25, -carH * 0.01);
+  ctx.lineTo(-carW * 0.25, -carH * 0.01);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = isColliding ? '#f97316' : bodyColor;
+  ctx.fillRect(-carW * 0.27, -carH * 0.01, carW * 0.54, carH * 0.24);
+
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.moveTo(-carW * 0.25, carH * 0.23);
+  ctx.lineTo(carW * 0.25, carH * 0.23);
+  ctx.lineTo(carW * 0.31, carH * 0.33);
+  ctx.lineTo(-carW * 0.31, carH * 0.33);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#fef08a';
+  ctx.fillRect(-carW * 0.33, -carH * 0.43, 11 * scale, 6 * scale);
+  ctx.fillRect(carW * 0.33 - 11 * scale, -carH * 0.43, 11 * scale, 6 * scale);
+
+  ctx.fillStyle = '#fb7185';
+  ctx.fillRect(-carW * 0.37, carH * 0.35, 12 * scale, 6 * scale);
+  ctx.fillRect(carW * 0.37 - 12 * scale, carH * 0.35, 12 * scale, 6 * scale);
+}
+
+function drawRivalSpriteIfAvailable(
+  ctx: CanvasRenderingContext2D,
+  sprite: HTMLImageElement | HTMLCanvasElement | null | undefined,
+  scale: number,
+  visualState: CompetitionState['rival']['visualState'],
+  matchConfig: CompetitionMatchConfig | undefined,
+  bodyColor: string,
+  accentColor: string,
+  isColliding: boolean,
+): boolean {
+  if (!sprite) return false;
+
+  const spriteW = 'width' in sprite ? sprite.width : 0;
+  const spriteH = 'height' in sprite ? sprite.height : 0;
+  if (spriteW <= 0 || spriteH <= 0) return false;
+
+  // Suporta sprite sheet em grade (ex.: 4 colunas x 2 linhas) ou imagem única
+  const cols =
+    readOptionalNumber(matchConfig?.rivalCarDef, ['cols', 'atlasCols', 'framesPerRow']) ?? 1;
+  const rows =
+    readOptionalNumber(matchConfig?.rivalCarDef, ['rows', 'atlasRows', 'totalRows']) ?? 1;
+  const rowIndex =
+    readOptionalNumber(matchConfig?.rivalCarDef, ['rowIndex', 'atlasRow', 'row']) ?? 1;
+
+  const safeCols = Math.max(1, cols);
+  const safeRows = Math.max(1, rows);
+  const safeRow = clamp(rowIndex, 0, safeRows - 1);
+
+  const states = Object.values(CAR_VISUAL_STATES);
+  const stateIdx = Math.max(0, states.indexOf(visualState));
+  const colIndex = safeCols > 1 ? stateIdx % safeCols : 0;
+
+  const frameW = spriteW / safeCols;
+  const frameH = spriteH / safeRows;
+  const drawW = 72 * scale;
+  const drawH = 98 * scale;
+
+  ctx.drawImage(
+    sprite,
+    colIndex * frameW,
+    safeRow * frameH,
+    frameW,
+    frameH,
+    -drawW * 0.5,
+    -drawH * 0.5,
+    drawW,
+    drawH,
+  );
+
+  if (isColliding) {
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = Math.max(2, 2.5 * scale);
+    ctx.strokeRect(-drawW * 0.5, -drawH * 0.5, drawW, drawH);
+  }
+
+  void bodyColor;
+  void accentColor;
+  return true;
+}
+
+export function renderCompetitionOverlay(params: RenderCompetitionParams): void {
+  const {
+    ctx,
+    width,
+    height,
+    competition,
+    playerPhysics,
+    checkpoints,
+    roadHalfWidth = 68,
+    matchConfig,
+    worldScale = 1,
+    projectWorldToScreen,
+    rivalSpriteImage,
+    onRivalTouchPlayer,
+  } = params;
+
+  const { rival, playerStanding, phase, winner, elapsedSeconds } = competition;
+
+  const secondRowIndex =
+    readOptionalNumber(matchConfig?.rivalCarDef, ['rowIndex', 'atlasRow', 'row']) ?? 1;
+  const fallbackSecondRowColor = secondRowIndex >= 1 ? '#38bdf8' : '#a855f7';
+  const rivalColor =
+    readOptionalNonEmptyString(matchConfig?.rivalCarDef, [
+      'rivalColor',
+      'secondaryColor',
+      'accentColor',
+      'color',
+    ]) ?? fallbackSecondRowColor;
+
+  const rivalLabel =
+    readOptionalNonEmptyString(matchConfig?.rivalCarDef, ['name', 'label', 'id']) ??
+    'RIVAL (2ª FILA)';
+
+  const dx = rival.x - playerPhysics.x;
+  const dy = rival.y - playerPhysics.y;
+  const distancePx = Math.hypot(dx, dy);
+
+  const touchThresholdPx = 48;
+  const isTouchingPlayer = distancePx <= touchThresholdPx;
+  if (isTouchingPlayer) {
+    onRivalTouchPlayer?.(distancePx);
+  }
+
+  const aiTrack = projectAiAlongTrack(
+    rival.x,
+    rival.y,
+    playerPhysics.x,
+    playerPhysics.y,
+    checkpoints,
+    roadHalfWidth,
+  );
+
+  // Prioriza projeção direta do mundo/pista quando disponível; caso contrário usa projeção pela faixa da pista
+  const externalProjection = projectWorldToScreen?.(rival.x, rival.y) ?? null;
+
+  let screenX: number;
+  let screenY: number;
+  let visualScale: number;
+  let turnAngle: number;
+
+  if (
+    externalProjection &&
+    Number.isFinite(externalProjection.x) &&
+    Number.isFinite(externalProjection.y)
+  ) {
+    screenX = externalProjection.x;
+    screenY = externalProjection.y;
+    const baseScale = externalProjection.scale ?? 1;
+    visualScale = Math.max(0.6, baseScale * worldScale);
+    turnAngle = clamp(
+      externalProjection.angle ?? normalizeAngle(rival.angle - aiTrack.trackAngle),
+      -0.45,
+      0.45,
+    );
+  } else {
+    const forwardNorm = clamp(aiTrack.forwardDiff / 650, -1, 1);
+    const depth = clamp(0.46 - forwardNorm * 0.24, 0.2, 0.68);
+
+    const minRoadY = height * 0.51;
+    const maxRoadY = height * 0.65;
+    screenY = clamp(lerp(minRoadY, maxRoadY, depth), minRoadY, maxRoadY);
+
+    // Largura da estrada proporcional à profundidade e centralizada na pista
+    const roadHalfScreenWidth = lerp(22, width * 0.165, depth);
+    const curveScreenShift = Math.sin(aiTrack.curveAngle) * roadHalfScreenWidth * 0.22;
+    screenX = clamp(
+      width * 0.5 + curveScreenShift + aiTrack.laneOffsetNorm * roadHalfScreenWidth,
+      width * 0.5 - roadHalfScreenWidth * 0.82,
+      width * 0.5 + roadHalfScreenWidth * 0.82,
+    );
+
+    visualScale = Math.max(0.72, lerp(0.72, 1.25, depth) * worldScale);
+
+    // Giro suave acompanhando a curvatura da pista e a direção da IA
+    const aiRelativeToTrack = clamp(normalizeAngle(rival.angle - aiTrack.trackAngle), -0.35, 0.35);
+    turnAngle = clamp(-aiTrack.curveAngle * 0.55 + aiRelativeToTrack * 0.35, -0.36, 0.36);
+  }
+
+  ctx.save();
+  ctx.translate(screenX, screenY);
+
+  ctx.save();
+  ctx.rotate(turnAngle);
+  const drewSprite = drawRivalSpriteIfAvailable(
+    ctx,
+    rivalSpriteImage,
+    visualScale,
+    rival.visualState,
+    matchConfig,
+    rivalColor,
+    '#e0f2fe',
+    isTouchingPlayer,
+  );
+  if (!drewSprite) {
+    drawRivalCarShape(ctx, visualScale, rivalColor, '#e0f2fe', isTouchingPlayer);
+  }
+  ctx.restore();
+
+  const fontSize = Math.max(11, Math.round(12 * clamp(visualScale, 0.9, 1.15)));
+  ctx.font = `bold ${fontSize}px sans-serif`;
+  ctx.textAlign = 'center';
+  const labelW = ctx.measureText(rivalLabel).width + 14;
+  const labelY = -56 * visualScale;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+  ctx.fillRect(-labelW * 0.5, labelY - 13 * visualScale, labelW, 18 * visualScale);
+
+  ctx.fillStyle = isTouchingPlayer ? '#fde047' : '#7dd3fc';
+  ctx.fillText(isTouchingPlayer ? `${rivalLabel} • COLISÃO!` : rivalLabel, 0, labelY);
+
+  ctx.restore();
+
+  // HUD superior esquerdo
+  ctx.save();
+  const hudX = 16;
+  const hudY = 16;
+  const hudW = 204;
+  const hudH = 74;
+
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+  ctx.strokeStyle = playerStanding === 1 ? 'rgba(34, 197, 94, 0.7)' : 'rgba(248, 113, 113, 0.7)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(hudX, hudY, hudW, hudH, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = playerStanding === 1 ? '#4ade80' : '#f87171';
+  ctx.font = 'bold 22px sans-serif';
+  ctx.fillText(`${playerStanding}º LUGAR`, hudX + 12, hudY + 27);
+
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '12px sans-serif';
+  const diffMeters = Math.max(0, Math.round(distancePx / 10));
+  const statusLine =
+    playerStanding === 1 ? `Rival atrás: ~${diffMeters}m` : `Rival à frente: ~${diffMeters}m`;
+  ctx.fillText(statusLine, hudX + 12, hudY + 47);
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '12px monospace';
+  ctx.fillText(`TEMPO ${formatRaceTime(elapsedSeconds)}`, hudX + 12, hudY + 65);
+
+  if (phase === 'finished') {
+    const bannerW = Math.min(340, width - 32);
+    const bannerH = 88;
+    const bannerX = (width - bannerW) * 0.5;
+    const bannerY = Math.max(24, height * 0.22);
+
+    const playerWon = winner === 'player';
+
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    ctx.strokeStyle = playerWon ? '#22c55e' : '#ef4444';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(bannerX, bannerY, bannerW, bannerH, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = playerWon ? '#4ade80' : '#f87171';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.fillText(playerWon ? 'VITÓRIA NO DUELO!' : 'RIVAL VENCEU!', width * 0.5, bannerY + 36);
+
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '14px sans-serif';
+    ctx.fillText(`Tempo total: ${formatRaceTime(elapsedSeconds)}`, width * 0.5, bannerY + 64);
+  }
+
+  ctx.restore();
+}
