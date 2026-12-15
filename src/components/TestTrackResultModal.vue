@@ -26,7 +26,7 @@
 
       <q-card-section class="q-gutter-sm">
         <div v-if="result.passed" class="text-body2 text-positive text-weight-medium">
-          Competição liberada! Seu veículo passou nos testes da pista.
+          Meta batida! Você concluiu os checkpoints necessários e cruzou a chegada dentro do tempo.
         </div>
         <div v-else class="text-body2 text-negative">
           {{ failureText }}
@@ -67,11 +67,11 @@
         />
 
         <q-btn
-          v-if="result.unlockedRace"
+          v-if="result.unlockedRace || result.passed"
           color="positive"
           text-color="white"
           icon="sports_score"
-          label="Ir para Competição"
+          label="Próxima Prova"
           unelevated
           @click="emit('go-to-race')"
         />
@@ -98,7 +98,7 @@ const emit = defineEmits<{
 
 const formattedTime = computed(() => {
   if (!props.result) return '0.0s';
-  return (props.result.elapsedTimeMs / 1000).toFixed(1) + 's';
+  return `${(props.result.elapsedTimeMs / 1000).toFixed(1)}s`;
 });
 
 const failureText = computed(() => {

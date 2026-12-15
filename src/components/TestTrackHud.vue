@@ -64,7 +64,7 @@
       rounded
       size="8px"
       :value="timeProgress"
-      :color="timeProgress > 0.8 ? 'negative' : 'amber-6'"
+      :color="isTimeCritical ? 'negative' : 'amber-6'"
       track-color="grey-8"
     />
   </q-card>
@@ -91,11 +91,16 @@ const emit = defineEmits<{
   toggleMute: [];
 }>();
 
-const formattedElapsed = computed(() => (props.elapsedTimeMs / 1000).toFixed(1) + 's');
-const formattedTarget = computed(() => (props.targetTimeMs / 1000).toFixed(0) + 's');
+const safeElapsedMs = computed(() => Math.max(0, props.elapsedTimeMs));
+const safeTargetMs = computed(() => Math.max(0, props.targetTimeMs));
+
+const formattedElapsed = computed(() => `${(safeElapsedMs.value / 1000).toFixed(1)}s`);
+const formattedTarget = computed(() => `${(safeTargetMs.value / 1000).toFixed(0)}s`);
 
 const timeProgress = computed(() => {
-  if (props.targetTimeMs <= 0) return 0;
-  return Math.min(1, props.elapsedTimeMs / props.targetTimeMs);
+  if (safeTargetMs.value <= 0) return 0;
+  return Math.min(1, safeElapsedMs.value / safeTargetMs.value);
 });
+
+const isTimeCritical = computed(() => timeProgress.value > 0.8);
 </script>

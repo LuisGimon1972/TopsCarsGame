@@ -31,7 +31,16 @@ export interface PhysicsStepCallbacks {
 export interface TrackBoundsContext {
   config: TestTrackConfig;
   checkpoints: TrackCheckpoint[];
+  finishZone?: TestTrackConfig['finishZone'];
   roadHalfWidth?: number;
+  extendForLevel2?: boolean;
+}
+
+export interface ExtendedTrackResult {
+  checkpoints: TrackCheckpoint[];
+  finishZone: TestTrackConfig['finishZone'];
+  worldWidth: number;
+  worldHeight: number;
 }
 
 function normalizeAngle(rad: number): number {
@@ -41,26 +50,116 @@ function normalizeAngle(rad: number): number {
   return a;
 }
 
+/**
+ * Estende checkpoints e finishZone para o Nível 2 a partir do último segmento da pista base.
+ * Se `checkpoints` já contiver mais de 8 pontos, preserva os extras já criados.
+ */
+export function buildExtendedLevel2Track(
+  config: TestTrackConfig,
+  checkpoints: TrackCheckpoint[],
+  extraBreakPointsCount = 2,
+): ExtendedTrackResult {
+  const baseCheckpoints = checkpoints.slice(0, 8);
+  const baseNodes: Array<{ x: number; y: number }> = [
+    { x: config.spawn.x, y: config.spawn.y },
+    ...baseCheckpoints.map((cp) => ({ x: cp.x, y: cp.y })),
+    { x: config.finishZone.x, y: config.finishZone.y },
+  ];
+
+  const last = baseNodes[baseNodes.length - 1]!;
+  const prev =
+    baseNodes.length > 1 ? baseNodes[baseNodes.length - 2]! : { x: last.x - 240, y: last.y };
+  const dx = last.x - prev.x;
+  const dy = last.y - prev.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len;
+  const uy = dy / len;
+
+  const extraNodes: Array<{ x: number; y: number }> = [];
+  const stepDist = 280;
+
+  for (let i = 1; i <= extraBreakPointsCount + 1; i++) {
+    const turnFactor = i * 0.35;
+    const nx = last.x + ux * stepDist * i + turnFactor * 150;
+    const ny = last.y + uy * stepDist * i + i * 160;
+    extraNodes.push({ x: nx, y: ny });
+  }
+
+  const maxExistingId = baseCheckpoints.reduce((max, cp) => Math.max(max, cp.id), 0);
+  const defaultRadius = baseCheckpoints[baseCheckpoints.length - 1]?.radius ?? 70;
+
+  const addedCheckpoints: TrackCheckpoint[] = extraNodes.slice(0, -1).map((pt, idx) => {
+    const existing = checkpoints[baseCheckpoints.length + idx];
+    return {
+      ...(existing ?? ({} as TrackCheckpoint)),
+      id: existing?.id ?? maxExistingId + idx + 1,
+      x: pt.x,
+      y: pt.y,
+      radius: existing?.radius ?? defaultRadius,
+      passed: existing ? existing.passed : false,
+    };
+  });
+
+  const mergedCheckpoints = [...baseCheckpoints, ...addedCheckpoints];
+  const finalNode = extraNodes[extraNodes.length - 1]!;
+  const extendedFinishZone: TestTrackConfig['finishZone'] = {
+    ...config.finishZone,
+    x: finalNode.x,
+    y: finalNode.y,
+  };
+
+  return {
+    checkpoints: mergedCheckpoints,
+    finishZone: extendedFinishZone,
+    worldWidth: Math.max(config.worldWidth, extendedFinishZone.x + 600),
+    worldHeight: Math.max(config.worldHeight, extendedFinishZone.y + 600),
+  };
+}
+
+function isLevel2Context(trackContext: TrackBoundsContext): boolean {
+  const cfg = trackContext.config as TestTrackConfig & { level?: number };
+  return (
+    trackContext.extendForLevel2 === true ||
+    trackContext.checkpoints.length > 8 ||
+    cfg.level === 2 ||
+    String(cfg.id ?? '').includes('02') ||
+    String(cfg.id ?? '').includes('level-2')
+  );
+}
+
+function resolveTrackNodes(trackContext: TrackBoundsContext): Array<{ x: number; y: number }> {
+  const { config, checkpoints, finishZone } = trackContext;
+
+  if (isLevel2Context(trackContext)) {
+    const extended = buildExtendedLevel2Track(config, checkpoints, 2);
+    return [
+      { x: config.spawn.x, y: config.spawn.y },
+      ...extended.checkpoints.map((cp) => ({ x: cp.x, y: cp.y })),
+      { x: extended.finishZone.x, y: extended.finishZone.y },
+    ];
+  }
+
+  const targetFinish = finishZone ?? config.finishZone;
+  return [
+    { x: config.spawn.x, y: config.spawn.y },
+    ...checkpoints.map((cp) => ({ x: cp.x, y: cp.y })),
+    { x: targetFinish.x, y: targetFinish.y },
+  ];
+}
+
 function constrainCarInsideTrack(
   car: CarPhysicsState,
   input: DrivingInput,
   maxSpeed: number,
   trackContext: TrackBoundsContext,
 ): void {
-  const { config, checkpoints, roadHalfWidth = 38 } = trackContext;
-
-  const nodes = [
-    { x: config.spawn.x, y: config.spawn.y },
-    ...checkpoints.map((cp) => ({ x: cp.x, y: cp.y })),
-    { x: config.finishZone.x, y: config.finishZone.y },
-  ];
-
+  const { roadHalfWidth = 38 } = trackContext;
+  const nodes = resolveTrackNodes(trackContext);
   if (nodes.length < 2) return;
 
   let bestDistSq = Infinity;
   let closestX = car.x;
   let closestY = car.y;
-  let segAngle = car.angle;
 
   for (let i = 0; i < nodes.length - 1; i++) {
     const a = nodes[i]!;
@@ -81,12 +180,10 @@ function constrainCarInsideTrack(
       bestDistSq = distSq;
       closestX = projX;
       closestY = projY;
-      segAngle = Math.atan2(vy, vx);
     }
   }
 
   const distFromCenter = Math.sqrt(bestDistSq);
-
   if (distFromCenter > roadHalfWidth && distFromCenter > 0.0001) {
     const nx = (car.x - closestX) / distFromCenter;
     const ny = (car.y - closestY) / distFromCenter;
@@ -94,7 +191,6 @@ function constrainCarInsideTrack(
     car.x = closestX + nx * roadHalfWidth;
     car.y = closestY + ny * roadHalfWidth;
 
-    // Penaliza a velocidade ao raspar na mureta em vez de alinhar o carro sozinho
     const scrapeSpeed = Math.max(car.speed * 0.72, input.accelerate ? maxSpeed * 0.28 : 40);
     const bfx = Math.cos(car.angle);
     const bfy = Math.sin(car.angle);

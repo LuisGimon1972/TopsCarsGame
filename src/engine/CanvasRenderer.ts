@@ -4,6 +4,18 @@ import type { TestTrackConfig, TrackCheckpoint, TrackObstacle } from '../types/t
 import type { LoadedAtlases } from './AtlasLoader';
 import type { CarPhysicsState } from './PhysicsStep';
 
+export interface AheadOnRoadPoint {
+  screenX: number;
+  screenY: number;
+  scale: number;
+  forward: number;
+}
+
+/** Projeta um ponto do mundo na faixa desenhada, com a mesma curva da câmera do jogador. */
+export interface TrackViewProjector {
+  projectAhead: (worldX: number, worldY: number, laneFactor: number) => AheadOnRoadPoint | null;
+}
+
 export interface RenderFrameParams {
   ctx: CanvasRenderingContext2D;
   viewportWidth: number;
@@ -15,6 +27,8 @@ export interface RenderFrameParams {
   carVisualState: CarVisualState;
   checkpoints: TrackCheckpoint[];
   obstacles: TrackObstacle[];
+  /** Desenha carros do mundo sobre o asfalto, antes do capô. */
+  beforeCockpit?: (projector: TrackViewProjector) => void;
 }
 
 interface ForwardTracker {
@@ -250,6 +264,167 @@ function drawPineTree(
     ctx.fill();
   }
 
+  ctx.restore();
+}
+
+function drawFinishWarningSign(
+  ctx: CanvasRenderingContext2D,
+  screenX: number,
+  screenY: number,
+  scale: number,
+  label: string,
+): void {
+  ctx.save();
+  ctx.translate(screenX, screenY);
+  ctx.scale(scale, scale);
+
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+  ctx.beginPath();
+  ctx.ellipse(0, 2, 18, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillRect(-24, -56, 4, 56);
+  ctx.fillRect(20, -56, 4, 56);
+
+  ctx.fillStyle = '#facc15';
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.roundRect(-34, -76, 68, 30, 5);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#0f172a';
+  ctx.font = '900 10px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('CHEGADA', 0, -65);
+  ctx.font = '800 9px sans-serif';
+  ctx.fillText(label, 0, -54);
+
+  ctx.restore();
+}
+
+function drawFinishGantry(
+  ctx: CanvasRenderingContext2D,
+  centerX: number,
+  groundY: number,
+  roadHalfWidth: number,
+  scale: number,
+): void {
+  ctx.save();
+
+  const stripW = roadHalfWidth * 1.92;
+  const stripH = Math.max(8, 22 * scale);
+  const cols = 12;
+  const rows = 2;
+  const cellW = stripW / cols;
+  const cellH = stripH / rows;
+  const startX = centerX - stripW / 2;
+  const startY = groundY - stripH;
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      ctx.fillStyle = (r + c) % 2 === 0 ? '#f8fafc' : '#0f172a';
+      ctx.fillRect(startX + c * cellW, startY + r * cellH, cellW + 0.5, cellH + 0.5);
+    }
+  }
+
+  ctx.strokeStyle = '#facc15';
+  ctx.lineWidth = Math.max(1.5, 2.5 * scale);
+  ctx.strokeRect(startX, startY, stripW, stripH);
+
+  const postOffset = roadHalfWidth * 1.03;
+  const postW = Math.max(4, 11 * scale);
+  const gantryHeight = Math.max(36, 112 * scale);
+  const topY = groundY - gantryHeight;
+
+  ctx.fillStyle = '#334155';
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = Math.max(1, 2 * scale);
+
+  for (const side of [-1, 1]) {
+    const px = centerX + side * postOffset - postW / 2;
+    ctx.fillRect(px, topY, postW, gantryHeight);
+    ctx.strokeRect(px, topY, postW, gantryHeight);
+  }
+
+  const bannerW = postOffset * 2 + postW;
+  const bannerH = Math.max(14, 34 * scale);
+  const bannerX = centerX - bannerW / 2;
+
+  ctx.fillStyle = '#0f172a';
+  ctx.strokeStyle = '#facc15';
+  ctx.lineWidth = Math.max(1.5, 3 * scale);
+  ctx.beginPath();
+  ctx.roundRect(bannerX, topY, bannerW, bannerH, Math.max(3, 6 * scale));
+  ctx.fill();
+  ctx.stroke();
+
+  const checkerBoxW = Math.max(10, 26 * scale);
+  for (const bx of [bannerX + 3, bannerX + bannerW - checkerBoxW - 3]) {
+    const subCols = 3;
+    const subRows = 3;
+    const cw = checkerBoxW / subCols;
+    const ch = (bannerH - 6) / subRows;
+    for (let r = 0; r < subRows; r++) {
+      for (let c = 0; c < subCols; c++) {
+        ctx.fillStyle = (r + c) % 2 === 0 ? '#f8fafc' : '#1e293b';
+        ctx.fillRect(bx + c * cw, topY + 3 + r * ch, cw, ch);
+      }
+    }
+  }
+
+  const fontSize = Math.max(8, Math.round(16 * scale));
+  ctx.fillStyle = '#facc15';
+  ctx.font = `900 ${fontSize}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('CHEGADA', centerX, topY + bannerH * 0.52);
+
+  const lightR = Math.max(2, 4.5 * scale);
+  const lightPositions = [-bannerW * 0.34, 0, bannerW * 0.34];
+  for (const lx of lightPositions) {
+    ctx.fillStyle = '#22c55e';
+    ctx.beginPath();
+    ctx.arc(centerX + lx, topY - lightR * 1.1, lightR, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+function drawFinishApproachBanner(
+  ctx: CanvasRenderingContext2D,
+  viewportWidth: number,
+  horizonY: number,
+  passedCount: number,
+  totalCount: number,
+): void {
+  const bannerW = Math.min(380, viewportWidth * 0.48);
+  const bannerH = 38;
+  const bannerX = (viewportWidth - bannerW) * 0.5;
+  const bannerY = horizonY + 18;
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+  ctx.strokeStyle = '#facc15';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(bannerX, bannerY, bannerW, bannerH, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#facc15';
+  ctx.font = '900 13px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(
+    `META BATIDA (${passedCount}/${totalCount} CHECKPOINTS) — CHEGADA À FRENTE!`,
+    viewportWidth * 0.5,
+    bannerY + bannerH * 0.5,
+  );
   ctx.restore();
 }
 
@@ -928,6 +1103,7 @@ export function renderTestTrackFrame(params: RenderFrameParams): void {
     carVisualState,
     checkpoints,
     obstacles,
+    beforeCockpit,
   } = params;
 
   const w = Math.max(1, viewportWidth);
@@ -995,7 +1171,6 @@ export function renderTestTrackFrame(params: RenderFrameParams): void {
   };
 
   const treeCount = 10;
-  // Nas animações de profundidade das árvores e faixas (dentro de renderTestTrackFrame):
   const treePhase = (monotonicForward * 0.0014) % 1;
   const treeCycleIndex = Math.floor(monotonicForward * 0.0014);
 
@@ -1121,7 +1296,7 @@ export function renderTestTrackFrame(params: RenderFrameParams): void {
     const dist = Math.hypot(dx, dy);
     const relAngle = normalizeAngle(Math.atan2(dy, dx) - carPhysics.angle);
 
-    if (dist < 12 || dist > maxViewDist || Math.abs(relAngle) > 1.15) {
+    if (dist < 12 || dist > maxViewDist || Math.abs(relAngle) > 1.35) {
       return null;
     }
 
@@ -1135,7 +1310,41 @@ export function renderTestTrackFrame(params: RenderFrameParams): void {
     const clampedLane = Math.max(-0.74, Math.min(0.74, laneFactor));
     const screenX = roadCenterX + clampedLane * roadHalfWidth;
 
-    return { screenX, screenY, scale, dist };
+    return { screenX, screenY, scale, dist, roadCenterX, roadHalfWidth };
+  };
+
+  const projectAhead = (wx: number, wy: number, laneFactor = 0): AheadOnRoadPoint | null => {
+    const dx = wx - carPhysics.x;
+    const dy = wy - carPhysics.y;
+
+    const forward = dx * fx + dy * fy;
+    const lateral = dx * rx + dy * ry;
+
+    if (forward < 12 || forward > maxViewDist) {
+      return null;
+    }
+
+    const depth = Math.max(0.05, Math.min(0.96, 1 - forward / maxViewDist));
+    const perspectiveY = Math.pow(depth, 1.55);
+
+    const hoodClearanceY = Math.max(horizonY + 24, h - Math.min(130, h * 0.24));
+    const rawScreenY = horizonY + perspectiveY * (roadHeight - 40);
+    const screenY = Math.min(rawScreenY, hoodClearanceY);
+
+    const scale = 0.22 + perspectiveY * 1.15;
+
+    const roadCenterX = getRoadCenterAtDepth(depth);
+    const halfWidth = getRoadHalfWidthAtDepth(depth);
+
+    const worldLane = lateral / 240;
+    const finalLane = Math.max(-0.72, Math.min(0.72, worldLane + laneFactor));
+
+    return {
+      screenX: roadCenterX + finalLane * halfWidth,
+      screenY,
+      scale,
+      forward,
+    };
   };
 
   for (let i = 0; i < checkpoints.length; i++) {
@@ -1158,17 +1367,60 @@ export function renderTestTrackFrame(params: RenderFrameParams): void {
     ctx.restore();
   }
 
-  const finishProj = projectAlignedOnRoad(config.finishZone.x, config.finishZone.y, 0);
-  if (finishProj) {
-    const bw = Math.max(24, 90 * finishProj.scale);
-    const bh = Math.max(8, 20 * finishProj.scale);
-    ctx.save();
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(finishProj.screenX - bw / 2, finishProj.screenY - bh, bw, bh);
-    ctx.strokeStyle = '#e5a93c';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(finishProj.screenX - bw / 2, finishProj.screenY - bh, bw, bh);
-    ctx.restore();
+  // O aviso de chegada só aparece após concluir o último checkpoint (ex.: 8/8), nunca antes
+  const passedCount = checkpoints.filter((cp) => cp.passed).length;
+  const totalCount = checkpoints.length;
+  const allCheckpointsPassed = totalCount === 0 || passedCount >= totalCount;
+
+  if (allCheckpointsPassed) {
+    const lastCp = checkpoints[checkpoints.length - 1] ?? config.spawn;
+    const fdx = config.finishZone.x - lastCp.x;
+    const fdy = config.finishZone.y - lastCp.y;
+    const flen = Math.hypot(fdx, fdy) || 1;
+    const fux = fdx / flen;
+    const fuy = fdy / flen;
+
+    const warningMarkers = [
+      { backDist: 750, label: '300m' },
+      { backDist: 380, label: '150m' },
+    ];
+
+    for (const wm of warningMarkers) {
+      if (flen <= wm.backDist + 40) continue;
+      const wx = config.finishZone.x - fux * wm.backDist;
+      const wy = config.finishZone.y - fuy * wm.backDist;
+      const projWarn = projectAlignedOnRoad(wx, wy, 0);
+      if (!projWarn) continue;
+
+      const signOffset = projWarn.roadHalfWidth + 28 * projWarn.scale;
+      drawFinishWarningSign(
+        ctx,
+        projWarn.roadCenterX - signOffset,
+        projWarn.screenY,
+        projWarn.scale,
+        wm.label,
+      );
+      drawFinishWarningSign(
+        ctx,
+        projWarn.roadCenterX + signOffset,
+        projWarn.screenY,
+        projWarn.scale,
+        wm.label,
+      );
+    }
+
+    const finishProj = projectAlignedOnRoad(config.finishZone.x, config.finishZone.y, 0);
+    if (finishProj) {
+      drawFinishGantry(
+        ctx,
+        finishProj.roadCenterX,
+        finishProj.screenY,
+        finishProj.roadHalfWidth,
+        finishProj.scale,
+      );
+    }
+
+    drawFinishApproachBanner(ctx, w, horizonY, passedCount, totalCount);
   }
 
   if (obstacles.length > 0) {
@@ -1222,6 +1474,8 @@ export function renderTestTrackFrame(params: RenderFrameParams): void {
       ctx.restore();
     }
   }
+
+  beforeCockpit?.({ projectAhead });
 
   drawCockpitAndHood(ctx, w, h, palette, carVisualState, steerDelta);
 

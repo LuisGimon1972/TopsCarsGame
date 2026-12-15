@@ -26,8 +26,8 @@ export const TRACK_OBSTACLE_SPRITES: Record<TrackObstacleType, SpriteCoord> = {
 
 export const TEST_TRACK_CONFIG: TestTrackConfig = {
   id: 'top-gear-qualification-01',
-  title: 'Fase de Prova — Circuito de Qualificação',
-  targetTimeMs: 45000, // 35s para concluir a prova
+  title: 'Test Cars Evolution — Nível 1: Circuito de Qualificação',
+  targetTimeMs: 45000, // 45s para concluir a prova
   maxCollisions: 5, // Máximo de 5 colisões antes de reprovar
   collisionPenaltyMs: 1500, // +1.5s de penalidade por batida
   worldWidth: 4800,
@@ -53,4 +53,53 @@ export const TEST_TRACK_CONFIG: TestTrackConfig = {
     { id: 8, x: 4120, y: 860, radius: 120 },
   ],
   obstacles: [],
+};
+
+export const TEST_TRACK_LEVEL_2_CONFIG: TestTrackConfig = {
+  id: 'test-cars-evolution-level-02',
+  title: 'Test Cars Evolution — Nível 2: Circuito Técnico Noturno',
+  targetTimeMs: 52000,
+  maxCollisions: 3,
+  collisionPenaltyMs: 2500,
+  worldWidth: 5400,
+  worldHeight: 3600,
+  spawn: {
+    x: 320,
+    y: 1800,
+    angle: 0,
+  },
+  finishZone: {
+    x: 5040,
+    y: 1760,
+    radius: 75,
+  },
+  checkpoints: [
+    { id: 1, x: 980, y: 1420, radius: 105 },
+    { id: 2, x: 1520, y: 640, radius: 105 },
+    { id: 3, x: 2240, y: 920, radius: 105 },
+    { id: 4, x: 1960, y: 2080, radius: 105 },
+    { id: 5, x: 1460, y: 2960, radius: 105 },
+    { id: 6, x: 2580, y: 3120, radius: 105 },
+    { id: 7, x: 3220, y: 2140, radius: 105 },
+    { id: 8, x: 3040, y: 860, radius: 105 },
+    { id: 9, x: 4060, y: 740, radius: 105 },
+    { id: 10, x: 4520, y: 2280, radius: 105 },
+  ],
+  obstacles: [
+    { id: 'l2-obs-1', type: 'cone', x: 720, y: 1560, size: 34 },
+    { id: 'l2-obs-2', type: 'barrier', x: 1320, y: 940, size: 52 },
+    { id: 'l2-obs-3', type: 'tires', x: 1940, y: 760, size: 44 },
+    { id: 'l2-obs-4', type: 'pylon', x: 2110, y: 1540, size: 36 },
+    { id: 'l2-obs-5', type: 'drum', x: 1680, y: 2560, size: 40 },
+    { id: 'l2-obs-6', type: 'barrier', x: 2120, y: 3060, size: 52 },
+    { id: 'l2-obs-7', type: 'cone', x: 2940, y: 2620, size: 34 },
+    { id: 'l2-obs-8', type: 'tires', x: 3140, y: 1460, size: 44 },
+    { id: 'l2-obs-9', type: 'barrier', x: 3640, y: 780, size: 52 },
+    { id: 'l2-obs-10', type: 'drum', x: 4320, y: 1580, size: 40 },
+  ],
+};
+
+export const TEST_TRACK_LEVELS: Record<1 | 2, TestTrackConfig> = {
+  1: TEST_TRACK_CONFIG,
+  2: TEST_TRACK_LEVEL_2_CONFIG,
 };
