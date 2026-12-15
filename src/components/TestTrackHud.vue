@@ -2,7 +2,21 @@
   <q-card flat bordered class="bg-grey-10 text-white q-pa-sm">
     <div class="row items-center justify-between q-col-gutter-sm">
       <div class="col-auto">
-        <div class="text-caption text-grey-4">TEMPO DA PROVA</div>
+        <div class="row items-center q-gutter-xs">
+          <span class="text-caption text-grey-4">TEMPO DA PROVA</span>
+          <q-badge
+            v-if="activeLevel === 3"
+            color="indigo-9"
+            text-color="light-blue-2"
+            label="NÍVEL 3 · NOITE"
+          />
+          <q-badge
+            v-else-if="activeLevel === 2"
+            color="blue-grey-8"
+            text-color="amber-3"
+            label="NÍVEL 2"
+          />
+        </div>
         <div class="text-h6 text-weight-bold text-amber-4">
           {{ formattedElapsed }}
           <span class="text-caption text-grey-4">/ {{ formattedTarget }}</span>
@@ -75,6 +89,7 @@ import { computed } from 'vue';
 import type { TestTrackStatus } from '../types/testTrack.types';
 
 const props = defineProps<{
+  level?: 1 | 2 | 3;
   status: TestTrackStatus;
   elapsedTimeMs: number;
   targetTimeMs: number;
@@ -91,6 +106,7 @@ const emit = defineEmits<{
   toggleMute: [];
 }>();
 
+const activeLevel = computed(() => props.level ?? 1);
 const safeElapsedMs = computed(() => Math.max(0, props.elapsedTimeMs));
 const safeTargetMs = computed(() => Math.max(0, props.targetTimeMs));
 

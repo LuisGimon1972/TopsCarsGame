@@ -10,15 +10,20 @@ import type {
 import type { LoadedAtlases } from './AtlasLoader';
 import { renderTestTrackFrame } from './CanvasRenderer';
 import { renderTestTrackLevel2Frame } from './CanvasRendererLevel2';
+import { renderTestTrackLevel3Frame } from './CanvasRendererLevel3';
 import {
   buildExtendedLevel2Track,
+  buildExtendedLevel3Track,
   stepCarPhysics,
   type CarPhysicsState,
   type DrivingInput,
   type ExtendedTrackResult,
 } from './PhysicsStep';
 
+export type TrackLevel = 1 | 2 | 3;
+
 const LEVEL2_REQUIRED_CHECKPOINTS = 9;
+const LEVEL3_REQUIRED_CHECKPOINTS = 10;
 
 export interface TestTrackLoopCallbacks {
   getStatus: () => TestTrackStatus;
@@ -26,7 +31,7 @@ export interface TestTrackLoopCallbacks {
   getCarDef: () => CarDefinition;
   getCheckpoints: () => TrackCheckpoint[];
   getObstacles: () => TrackObstacle[];
-  getLevel?: () => 1 | 2;
+  getLevel?: () => TrackLevel;
   onTickTimer: (deltaMs: number) => void;
   onCheckpointPass: (x: number, y: number) => void;
   onExtendedCheckpointCount?: (passedCount: number) => void;
@@ -44,7 +49,7 @@ export class TestTrackLoop {
   private visualState: CarVisualState = 0;
   private extendedCheckpointsCache: TrackCheckpoint[] | null = null;
   private lastNotifiedExtendedCount = 0;
-  private finishTriggeredInLevel2 = false;
+  private finishTriggeredInExtendedLevel = false;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -69,11 +74,17 @@ export class TestTrackLoop {
     };
   }
 
-  private resolveCurrentLevel(): 1 | 2 {
+  private resolveCurrentLevel(): TrackLevel {
     if (this.callbacks.getLevel) {
       return this.callbacks.getLevel();
     }
-    return this.config.id.includes('02') || this.config.id.includes('level-2') ? 2 : 1;
+    if (this.config.id.includes('03') || this.config.id.includes('level-3')) {
+      return 3;
+    }
+    if (this.config.id.includes('02') || this.config.id.includes('level-2')) {
+      return 2;
+    }
+    return 1;
   }
 
   private emitNeutralTelemetry(): void {
@@ -89,8 +100,14 @@ export class TestTrackLoop {
     });
   }
 
-  private syncLevel2Checkpoints(rawCheckpoints: TrackCheckpoint[]): ExtendedTrackResult {
-    const extended = buildExtendedLevel2Track(this.config, rawCheckpoints, 2);
+  private syncExtendedCheckpoints(
+    level: 2 | 3,
+    rawCheckpoints: TrackCheckpoint[],
+  ): ExtendedTrackResult {
+    const extended =
+      level === 3
+        ? buildExtendedLevel3Track(this.config, rawCheckpoints, LEVEL3_REQUIRED_CHECKPOINTS)
+        : buildExtendedLevel2Track(this.config, rawCheckpoints, 2);
 
     if (
       !this.extendedCheckpointsCache ||
@@ -110,7 +127,7 @@ export class TestTrackLoop {
     for (const cp of this.extendedCheckpointsCache) {
       if (!cp.passed) {
         const dist = Math.hypot(this.carState.x - cp.x, this.carState.y - cp.y);
-        if (dist <= (cp.radius ?? 75)) {
+        if (dist <= (cp.radius ?? 75) * 1.15) {
           cp.passed = true;
         }
       }
@@ -130,9 +147,9 @@ export class TestTrackLoop {
     };
   }
 
-  private getActiveTrackData(level: 1 | 2): ExtendedTrackResult {
+  private getActiveTrackData(level: TrackLevel): ExtendedTrackResult {
     const rawCheckpoints = this.callbacks.getCheckpoints();
-    if (level !== 2) {
+    if (level === 1) {
       return {
         checkpoints: rawCheckpoints,
         finishZone: this.config.finishZone,
@@ -140,7 +157,7 @@ export class TestTrackLoop {
         worldHeight: this.config.worldHeight,
       };
     }
-    return this.syncLevel2Checkpoints(rawCheckpoints);
+    return this.syncExtendedCheckpoints(level, rawCheckpoints);
   }
 
   public resetCar(): void {
@@ -148,7 +165,7 @@ export class TestTrackLoop {
     this.visualState = 0;
     this.extendedCheckpointsCache = null;
     this.lastNotifiedExtendedCount = 0;
-    this.finishTriggeredInLevel2 = false;
+    this.finishTriggeredInExtendedLevel = false;
     this.emitNeutralTelemetry();
   }
 
@@ -223,6 +240,7 @@ export class TestTrackLoop {
         finishZone: initialTrack.finishZone,
         roadHalfWidth: 68,
         extendForLevel2: level === 2,
+        extendForLevel3: level === 3,
       },
     );
 
@@ -238,18 +256,24 @@ export class TestTrackLoop {
 
     this.callbacks.onCheckpointPass(this.carState.x, this.carState.y);
 
-    if (level === 2) {
-      const synced = this.syncLevel2Checkpoints(this.callbacks.getCheckpoints());
+    if (level === 2 || level === 3) {
+      const requiredCheckpoints =
+        level === 3 ? LEVEL3_REQUIRED_CHECKPOINTS : LEVEL2_REQUIRED_CHECKPOINTS;
+      const synced = this.syncExtendedCheckpoints(level, this.callbacks.getCheckpoints());
       const passedCount = synced.checkpoints.filter((cp) => cp.passed).length;
-      const reachedCheckpointGoal = passedCount >= LEVEL2_REQUIRED_CHECKPOINTS;
+      const reachedCheckpointGoal = passedCount >= requiredCheckpoints;
       const distToFinish = Math.hypot(
         this.carState.x - synced.finishZone.x,
         this.carState.y - synced.finishZone.y,
       );
       const finishRadius = Math.max(synced.finishZone.radius ?? 90, 95);
 
-      if (reachedCheckpointGoal && distToFinish <= finishRadius && !this.finishTriggeredInLevel2) {
-        this.finishTriggeredInLevel2 = true;
+      if (
+        reachedCheckpointGoal &&
+        distToFinish <= finishRadius &&
+        !this.finishTriggeredInExtendedLevel
+      ) {
+        this.finishTriggeredInExtendedLevel = true;
         this.callbacks.onCheckFinish(synced.finishZone.x, synced.finishZone.y);
       }
     } else {
@@ -265,7 +289,26 @@ export class TestTrackLoop {
     const level = this.resolveCurrentLevel();
     const activeTrack = this.getActiveTrackData(level);
 
-    if (level === 2) {
+    if (level === 3) {
+      const baseCheckpoints = this.callbacks.getCheckpoints().slice(0, LEVEL3_REQUIRED_CHECKPOINTS);
+      const syncedBase = baseCheckpoints.map((cp, idx) => ({
+        ...cp,
+        passed: activeTrack.checkpoints[idx]?.passed ?? cp.passed,
+      }));
+
+      renderTestTrackLevel3Frame({
+        ctx,
+        viewportWidth: this.canvas.width,
+        viewportHeight: this.canvas.height,
+        atlases: this.atlases,
+        config: this.config,
+        carPhysics: this.carState,
+        carDef: this.callbacks.getCarDef(),
+        carVisualState: this.visualState,
+        checkpoints: syncedBase,
+        obstacles,
+      });
+    } else if (level === 2) {
       const baseCheckpoints = this.callbacks.getCheckpoints().slice(0, 8);
       const syncedBase = baseCheckpoints.map((cp, idx) => ({
         ...cp,

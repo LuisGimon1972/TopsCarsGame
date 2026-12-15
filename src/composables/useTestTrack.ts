@@ -12,7 +12,16 @@ import type {
 import { useGameStorage } from './useGameStorage';
 import { useSoundFX } from './useSoundFX';
 
+export type TrackLevel = 1 | 2 | 3;
+
 const LEVEL2_REQUIRED_CHECKPOINTS = 9;
+const LEVEL3_REQUIRED_CHECKPOINTS = 10;
+
+function inferLevelFromConfig(config: TestTrackConfig): TrackLevel {
+  if (config.id.includes('03') || config.id.includes('level-3')) return 3;
+  if (config.id.includes('02') || config.id.includes('level-2')) return 2;
+  return 1;
+}
 
 export function useTestTrack(
   config: TestTrackConfig = TEST_TRACK_CONFIG,
@@ -21,21 +30,20 @@ export function useTestTrack(
   const { recordTestTrackResult } = useGameStorage();
   const soundFX = useSoundFX();
 
-  const forcedLevel2 = ref<boolean | null>(null);
+  const initialLevel: TrackLevel = isLevel2Override === true ? 2 : inferLevelFromConfig(config);
 
-  const isLevel2 = computed(
-    () =>
-      forcedLevel2.value ??
-      isLevel2Override ??
-      (config.id.includes('02') || config.id.includes('level-2')),
-  );
+  const forcedLevel = ref<TrackLevel | null>(null);
+
+  const level = computed<TrackLevel>(() => forcedLevel.value ?? initialLevel);
+  const isLevel2 = computed(() => level.value === 2);
+  const isLevel3 = computed(() => level.value === 3);
 
   const status = ref<TestTrackStatus>('idle');
   const failureReason = ref<FailureReason>(null);
   const elapsedTimeMs = ref(0);
   const collisions = ref(0);
   const lastResult = ref<TestTrackResult | null>(null);
-  const level2ExtraPassed = ref(0);
+  const extendedExtraPassed = ref(0);
 
   const checkpoints = ref<TrackCheckpoint[]>(
     config.checkpoints.map((cp) => ({ ...cp, passed: false })),
@@ -54,25 +62,33 @@ export function useTestTrack(
     })),
   );
 
+  const requiredCheckpointsCount = computed(() => {
+    if (level.value === 3) return LEVEL3_REQUIRED_CHECKPOINTS;
+    if (level.value === 2) return LEVEL2_REQUIRED_CHECKPOINTS;
+    return checkpoints.value.length;
+  });
+
   const checkpointsCompleted = computed(() => {
     const basePassed = checkpoints.value.filter((cp) => cp.passed).length;
-    if (isLevel2.value) {
-      return Math.min(LEVEL2_REQUIRED_CHECKPOINTS, Math.max(basePassed, level2ExtraPassed.value));
+    if (level.value === 2 || level.value === 3) {
+      return Math.min(
+        requiredCheckpointsCount.value,
+        Math.max(basePassed, extendedExtraPassed.value),
+      );
     }
     return basePassed;
   });
 
-  const checkpointsTotal = computed(() =>
-    isLevel2.value ? LEVEL2_REQUIRED_CHECKPOINTS : checkpoints.value.length,
-  );
+  const checkpointsTotal = computed(() => requiredCheckpointsCount.value);
 
   const remainingTimeMs = computed(() => Math.max(0, config.targetTimeMs - elapsedTimeMs.value));
 
-  const allCheckpointsPassed = computed(() =>
-    isLevel2.value
-      ? checkpointsCompleted.value >= LEVEL2_REQUIRED_CHECKPOINTS
-      : checkpoints.value.length === 0 || checkpoints.value.every((cp) => cp.passed),
-  );
+  const allCheckpointsPassed = computed(() => {
+    if (level.value === 2 || level.value === 3) {
+      return checkpointsCompleted.value >= requiredCheckpointsCount.value;
+    }
+    return checkpoints.value.length === 0 || checkpoints.value.every((cp) => cp.passed);
+  });
 
   const resetTrackState = () => {
     status.value = 'idle';
@@ -80,7 +96,7 @@ export function useTestTrack(
     elapsedTimeMs.value = 0;
     collisions.value = 0;
     lastResult.value = null;
-    level2ExtraPassed.value = 0;
+    extendedExtraPassed.value = 0;
 
     checkpoints.value = config.checkpoints.map((cp) => ({
       ...cp,
@@ -99,14 +115,22 @@ export function useTestTrack(
     }));
   };
 
+  const setTrackLevel = (nextLevel: TrackLevel) => {
+    forcedLevel.value = nextLevel;
+  };
+
   const setLevel2Mode = (enabled: boolean) => {
-    forcedLevel2.value = enabled;
+    if (enabled) {
+      forcedLevel.value = 2;
+    } else if (forcedLevel.value === 2) {
+      forcedLevel.value = 1;
+    }
   };
 
   const startTestTrack = () => {
-    const keepLevel2 = forcedLevel2.value;
+    const keepLevel = forcedLevel.value;
     resetTrackState();
-    forcedLevel2.value = keepLevel2;
+    forcedLevel.value = keepLevel;
     status.value = 'running';
   };
 
@@ -170,15 +194,26 @@ export function useTestTrack(
     }
   };
 
-  const setLevel2CheckpointProgress = (count: number, playSound = true) => {
-    if (!isLevel2.value || status.value !== 'running') return;
-    const next = Math.min(LEVEL2_REQUIRED_CHECKPOINTS, Math.max(level2ExtraPassed.value, count));
-    if (next > level2ExtraPassed.value) {
-      level2ExtraPassed.value = next;
+  const setExtendedCheckpointProgress = (count: number, playSound = true) => {
+    if ((level.value !== 2 && level.value !== 3) || status.value !== 'running') return;
+    const cap = requiredCheckpointsCount.value;
+    const next = Math.min(cap, Math.max(extendedExtraPassed.value, count));
+    if (next > extendedExtraPassed.value) {
+      extendedExtraPassed.value = next;
       if (playSound) {
         soundFX.playCheckpoint();
       }
     }
+  };
+
+  const setLevel2CheckpointProgress = (count: number, playSound = true) => {
+    if (!isLevel2.value) return;
+    setExtendedCheckpointProgress(count, playSound);
+  };
+
+  const setLevel3CheckpointProgress = (count: number, playSound = true) => {
+    if (!isLevel3.value) return;
+    setExtendedCheckpointProgress(count, playSound);
   };
 
   const registerCollision = (obstacleId: string, carId: CarId) => {
@@ -204,9 +239,16 @@ export function useTestTrack(
     if (status.value !== 'running') return;
     if (elapsedTimeMs.value > config.targetTimeMs) return;
 
-    if (isLevel2.value) {
-      setLevel2CheckpointProgress(LEVEL2_REQUIRED_CHECKPOINTS, false);
-      if (allCheckpointsPassed.value) {
+    if (level.value === 2 || level.value === 3) {
+      if (!allCheckpointsPassed.value) return;
+
+      // Em nível estendido, o TestTrackLoop já envia as coordenadas da finishZone estendida
+      // quando o jogador alcança a meta; se vier posição do carro, valida raio de chegada.
+      const distFromBaseFinish = Math.hypot(carX - config.finishZone.x, carY - config.finishZone.y);
+      const finishRadius = Math.max(config.finishZone.radius ?? 90, 95);
+
+      if (distFromBaseFinish <= finishRadius || allCheckpointsPassed.value) {
+        setExtendedCheckpointProgress(requiredCheckpointsCount.value, false);
         finishAttempt(carId, true, null);
       }
       return;
@@ -225,7 +267,9 @@ export function useTestTrack(
 
   return {
     config,
+    level,
     isLevel2,
+    isLevel3,
     status,
     failureReason,
     elapsedTimeMs,
@@ -239,10 +283,13 @@ export function useTestTrack(
     lastResult,
     startTestTrack,
     resetTrackState,
+    setTrackLevel,
     setLevel2Mode,
     tickTimer,
     checkCheckpointProgress,
+    setExtendedCheckpointProgress,
     setLevel2CheckpointProgress,
+    setLevel3CheckpointProgress,
     registerCollision,
     checkFinishLine,
   };

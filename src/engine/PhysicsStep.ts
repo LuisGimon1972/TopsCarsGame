@@ -34,6 +34,7 @@ export interface TrackBoundsContext {
   finishZone?: TestTrackConfig['finishZone'];
   roadHalfWidth?: number;
   extendForLevel2?: boolean;
+  extendForLevel3?: boolean;
 }
 
 export interface ExtendedTrackResult {
@@ -116,11 +117,105 @@ export function buildExtendedLevel2Track(
   };
 }
 
+/**
+ * Estende a pista para o Nível 3 com 10 checkpoints e uma curva acentuada no percurso.
+ */
+export function buildExtendedLevel3Track(
+  config: TestTrackConfig,
+  checkpoints: TrackCheckpoint[],
+  targetCheckpointCount = 10,
+): ExtendedTrackResult {
+  const cloned: TrackCheckpoint[] = checkpoints.map((cp, idx) => ({
+    ...cp,
+    id: cp.id ?? idx + 1,
+    passed: Boolean(cp.passed),
+    radius: cp.radius ?? 75,
+  }));
+
+  const startAngle = config.spawn.angle ?? 0;
+  let lastX =
+    cloned.length > 0 ? cloned[cloned.length - 1]!.x : config.spawn.x + Math.cos(startAngle) * 420;
+  let lastY =
+    cloned.length > 0 ? cloned[cloned.length - 1]!.y : config.spawn.y + Math.sin(startAngle) * 420;
+
+  const prevX = cloned.length > 1 ? cloned[cloned.length - 2]!.x : config.spawn.x;
+  const prevY = cloned.length > 1 ? cloned[cloned.length - 2]!.y : config.spawn.y;
+
+  let heading =
+    cloned.length > 0 || Math.hypot(lastX - prevX, lastY - prevY) > 1
+      ? Math.atan2(lastY - prevY, lastX - prevX)
+      : startAngle;
+
+  const maxExistingId = cloned.reduce((max, cp) => Math.max(max, cp.id), 0);
+  const defaultRadius = cloned[cloned.length - 1]?.radius ?? 75;
+
+  while (cloned.length < targetCheckpointCount) {
+    const stepIndex = cloned.length;
+    const stepDist = 520;
+    const curveTurn = stepIndex >= 6 ? 0.42 : stepIndex >= 3 ? 0.24 : 0.14;
+
+    heading = normalizeAngle(heading + curveTurn);
+    const nextX = lastX + Math.cos(heading) * stepDist;
+    const nextY = lastY + Math.sin(heading) * stepDist;
+
+    cloned.push({
+      id: maxExistingId + cloned.length + 1,
+      x: nextX,
+      y: nextY,
+      radius: defaultRadius,
+      passed: false,
+    });
+
+    lastX = nextX;
+    lastY = nextY;
+  }
+
+  const finalCheckpoints = cloned.slice(0, targetCheckpointCount);
+  const lastCp = finalCheckpoints[finalCheckpoints.length - 1] ?? config.spawn;
+  const finishHeading = normalizeAngle(heading + 0.28);
+  const finishDist = 560;
+
+  const extendedFinishZone: TestTrackConfig['finishZone'] = {
+    ...config.finishZone,
+    x: lastCp.x + Math.cos(finishHeading) * finishDist,
+    y: lastCp.y + Math.sin(finishHeading) * finishDist,
+  };
+
+  let minX = config.spawn.x;
+  let maxX = extendedFinishZone.x;
+  let minY = config.spawn.y;
+  let maxY = extendedFinishZone.y;
+
+  for (const cp of finalCheckpoints) {
+    if (cp.x < minX) minX = cp.x;
+    if (cp.x > maxX) maxX = cp.x;
+    if (cp.y < minY) minY = cp.y;
+    if (cp.y > maxY) maxY = cp.y;
+  }
+
+  return {
+    checkpoints: finalCheckpoints,
+    finishZone: extendedFinishZone,
+    worldWidth: Math.max(config.worldWidth, maxX - minX + 1200),
+    worldHeight: Math.max(config.worldHeight, maxY - minY + 1200),
+  };
+}
+
+function isLevel3Context(trackContext: TrackBoundsContext): boolean {
+  const cfg = trackContext.config as TestTrackConfig & { level?: number };
+  return (
+    trackContext.extendForLevel3 === true ||
+    trackContext.checkpoints.length >= 9 ||
+    cfg.level === 3 ||
+    String(cfg.id ?? '').includes('03') ||
+    String(cfg.id ?? '').includes('level-3')
+  );
+}
+
 function isLevel2Context(trackContext: TrackBoundsContext): boolean {
   const cfg = trackContext.config as TestTrackConfig & { level?: number };
   return (
     trackContext.extendForLevel2 === true ||
-    trackContext.checkpoints.length > 8 ||
     cfg.level === 2 ||
     String(cfg.id ?? '').includes('02') ||
     String(cfg.id ?? '').includes('level-2')
@@ -129,6 +224,15 @@ function isLevel2Context(trackContext: TrackBoundsContext): boolean {
 
 function resolveTrackNodes(trackContext: TrackBoundsContext): Array<{ x: number; y: number }> {
   const { config, checkpoints, finishZone } = trackContext;
+
+  if (isLevel3Context(trackContext)) {
+    const extended = buildExtendedLevel3Track(config, checkpoints, 10);
+    return [
+      { x: config.spawn.x, y: config.spawn.y },
+      ...extended.checkpoints.map((cp) => ({ x: cp.x, y: cp.y })),
+      { x: extended.finishZone.x, y: extended.finishZone.y },
+    ];
+  }
 
   if (isLevel2Context(trackContext)) {
     const extended = buildExtendedLevel2Track(config, checkpoints, 2);
