@@ -55,27 +55,28 @@
       </q-card-section>
 
       <q-card-actions align="right" class="q-pa-md q-gutter-xs">
-        <q-btn flat color="grey-4" label="Garagem / Carro" @click="emit('back-to-garage')" />
+        <q-btn flat color="grey-4" label="Garagem / Carro" @click="onBackToGarage" />
 
         <q-btn
           v-if="!result.passed"
+          class="action-btn"
           color="amber-8"
           text-color="grey-10"
           icon="replay"
           label="Tentar Novamente"
           unelevated
-          @click="emit('retry')"
+          @click="onRetry"
         />
 
         <q-btn
+          v-if="showNextLevelButton"
           class="action-btn"
-          v-if="result.unlockedRace || result.passed"
           color="positive"
           text-color="white"
           icon="sports_score"
           label="Próxima Prova"
           unelevated
-          @click="emit('go-to-race')"
+          @click="onGoToRace"
         />
       </q-card-actions>
     </q-card>
@@ -86,10 +87,16 @@
 import { computed } from 'vue';
 import type { TestTrackResult } from '../types/testTrack.types';
 
-const props = defineProps<{
-  modelValue: boolean;
-  result: TestTrackResult | null;
-}>();
+const props = withDefaults(
+  defineProps<{
+    modelValue: boolean;
+    result: TestTrackResult | null;
+    isFinalLevel?: boolean;
+  }>(),
+  {
+    isFinalLevel: false,
+  },
+);
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean];
@@ -97,6 +104,11 @@ const emit = defineEmits<{
   'go-to-race': [];
   'back-to-garage': [];
 }>();
+
+const showNextLevelButton = computed(() => {
+  if (!props.result || props.isFinalLevel) return false;
+  return Boolean(props.result.unlockedRace || props.result.passed);
+});
 
 const formattedTime = computed(() => {
   if (!props.result) return '0.0s';
@@ -113,7 +125,27 @@ const failureText = computed(() => {
   }
   return 'A prova não foi concluída dentro dos critérios.';
 });
+
+function closeModal(): void {
+  emit('update:modelValue', false);
+}
+
+function onBackToGarage(): void {
+  closeModal();
+  emit('back-to-garage');
+}
+
+function onRetry(): void {
+  closeModal();
+  emit('retry');
+}
+
+function onGoToRace(): void {
+  closeModal();
+  emit('go-to-race');
+}
 </script>
+
 <style scoped>
 .action-btn {
   border-radius: 8px;

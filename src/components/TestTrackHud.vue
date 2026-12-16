@@ -54,12 +54,13 @@
 
         <q-btn
           v-else
-          color="grey-8"
+          class="action-btn"
+          :color="hasVictory ? 'positive' : 'grey-8'"
           text-color="white"
-          icon="replay"
-          label="Reiniciar"
+          :icon="hasVictory ? 'play_circle' : 'replay'"
+          :label="hasVictory ? 'Jogar de novo' : 'Reiniciar'"
           unelevated
-          @click="emit('restart')"
+          @click="handleRestartClick"
         />
 
         <q-btn
@@ -86,26 +87,37 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import type { TestTrackStatus } from '../types/testTrack.types';
 
-const props = defineProps<{
-  level?: 1 | 2 | 3;
-  status: TestTrackStatus;
-  elapsedTimeMs: number;
-  targetTimeMs: number;
-  collisions: number;
-  maxCollisions: number;
-  checkpointsCompleted: number;
-  checkpointsTotal: number;
-  muted: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    level?: 1 | 2 | 3;
+    status: TestTrackStatus;
+    isVictory?: boolean;
+    elapsedTimeMs: number;
+    targetTimeMs: number;
+    collisions: number;
+    maxCollisions: number;
+    checkpointsCompleted: number;
+    checkpointsTotal: number;
+    muted: boolean;
+  }>(),
+  {
+    level: 1,
+    isVictory: false,
+  },
+);
 
 const emit = defineEmits<{
   start: [];
   restart: [];
+  restartFromLevel1: [];
+  restartFullGame: [];
   toggleMute: [];
 }>();
+
+const isRestarting = ref(false);
 
 const activeLevel = computed(() => props.level ?? 1);
 const safeElapsedMs = computed(() => Math.max(0, props.elapsedTimeMs));
@@ -114,6 +126,36 @@ const safeTargetMs = computed(() => Math.max(0, props.targetTimeMs));
 const formattedElapsed = computed(() => `${(safeElapsedMs.value / 1000).toFixed(1)}s`);
 const formattedTarget = computed(() => `${(safeTargetMs.value / 1000).toFixed(0)}s`);
 
+const hasVictory = computed(() => {
+  const normalizedStatus = String(props.status).toLowerCase();
+  const isVictoryStatus =
+    normalizedStatus === 'victory' ||
+    normalizedStatus === 'won' ||
+    normalizedStatus === 'passed' ||
+    normalizedStatus === 'completed' ||
+    normalizedStatus === 'finished';
+
+  return Boolean(props.isVictory) || (activeLevel.value === 3 && isVictoryStatus);
+});
+
+function handleRestartClick(): void {
+  if (isRestarting.value) return;
+  isRestarting.value = true;
+
+  try {
+    if (hasVictory.value) {
+      emit('restartFullGame');
+      emit('restartFromLevel1');
+      return;
+    }
+    emit('restart');
+  } finally {
+    window.setTimeout(() => {
+      isRestarting.value = false;
+    }, 150);
+  }
+}
+
 const timeProgress = computed(() => {
   if (safeTargetMs.value <= 0) return 0;
   return Math.min(1, safeElapsedMs.value / safeTargetMs.value);
@@ -121,6 +163,7 @@ const timeProgress = computed(() => {
 
 const isTimeCritical = computed(() => timeProgress.value > 0.8);
 </script>
+
 <style scoped>
 .action-btn {
   border-radius: 8px;

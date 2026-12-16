@@ -101,6 +101,100 @@ const CONFETTI_COLORS = [
 
 export const getExtendedLevel3Track = buildExtendedLevel3Track;
 
+function interpolateRoutePoint(
+  nodes: Array<{ x: number; y: number }>,
+  ratio: number,
+): { x: number; y: number } {
+  const clamped = Math.max(0, Math.min(1, ratio));
+  if (nodes.length === 0) return { x: 0, y: 0 };
+  if (nodes.length === 1) return { x: nodes[0]!.x, y: nodes[0]!.y };
+
+  const segLengths: number[] = [];
+  let totalLen = 0;
+
+  for (let i = 0; i < nodes.length - 1; i++) {
+    const len = Math.hypot(nodes[i + 1]!.x - nodes[i]!.x, nodes[i + 1]!.y - nodes[i]!.y);
+    segLengths.push(len);
+    totalLen += len;
+  }
+
+  if (totalLen <= 0) {
+    const idx = Math.min(nodes.length - 1, Math.floor(clamped * (nodes.length - 1)));
+    return { x: nodes[idx]!.x, y: nodes[idx]!.y };
+  }
+
+  const targetDist = totalLen * clamped;
+  let acc = 0;
+
+  for (let i = 0; i < segLengths.length; i++) {
+    const segLen = segLengths[i]!;
+    if (acc + segLen >= targetDist || i === segLengths.length - 1) {
+      const localT = segLen > 0 ? Math.max(0, Math.min(1, (targetDist - acc) / segLen)) : 0;
+      const a = nodes[i]!;
+      const b = nodes[i + 1]!;
+      return {
+        x: a.x + (b.x - a.x) * localT,
+        y: a.y + (b.y - a.y) * localT,
+      };
+    }
+    acc += segLen;
+  }
+
+  return { x: nodes[nodes.length - 1]!.x, y: nodes[nodes.length - 1]!.y };
+}
+
+function resolveTwoLevel3Obstacles(
+  spawn: { x: number; y: number },
+  checkpoints: TrackCheckpoint[],
+  finishZone: { x: number; y: number },
+  existingObstacles: TrackObstacle[],
+): TrackObstacle[] {
+  const routeNodes: Array<{ x: number; y: number }> = [
+    { x: spawn.x, y: spawn.y },
+    ...checkpoints.map((cp) => ({ x: cp.x, y: cp.y })),
+    { x: finishZone.x, y: finishZone.y },
+  ];
+
+  // 1º obstáculo na metade da pista (50%) e 2º quase ao final (88%)
+  const midPoint = interpolateRoutePoint(routeNodes, 0.5);
+  const nearEndPoint = interpolateRoutePoint(routeNodes, 0.88);
+
+  const baseFirst = existingObstacles[0];
+  const baseSecond = existingObstacles[1] ?? existingObstacles[0];
+
+  const firstObstacle: TrackObstacle = baseFirst
+    ? ({
+        ...baseFirst,
+        x: midPoint.x,
+        y: midPoint.y,
+        width: baseFirst.width || 48,
+        height: baseFirst.height || 54,
+      } as TrackObstacle)
+    : ({
+        x: midPoint.x,
+        y: midPoint.y,
+        width: 48,
+        height: 54,
+      } as TrackObstacle);
+
+  const secondObstacle: TrackObstacle = baseSecond
+    ? ({
+        ...baseSecond,
+        x: nearEndPoint.x,
+        y: nearEndPoint.y,
+        width: baseSecond.width || 48,
+        height: baseSecond.height || 54,
+      } as TrackObstacle)
+    : ({
+        x: nearEndPoint.x,
+        y: nearEndPoint.y,
+        width: 48,
+        height: 54,
+      } as TrackObstacle);
+
+  return [firstObstacle, secondObstacle];
+}
+
 function playVictoryFanfareSound(): void {
   if (typeof window === 'undefined') return;
   const AudioCtx =
@@ -115,7 +209,6 @@ function playVictoryFanfareSound(): void {
     }
 
     const now = audioCtx.currentTime;
-    // Arpejo festivo de vitória: C5 - E5 - G5 - C6
     const notes = [
       { freq: 523.25, delay: 0, duration: 0.14, gain: 0.14 },
       { freq: 659.25, delay: 0.11, duration: 0.14, gain: 0.14 },
@@ -200,10 +293,6 @@ function createSparkBurst(width: number, height: number): VictorySpark[] {
   return sparks;
 }
 
-/**
- * Dispara os efeitos visuais (papel picado / confetes e faíscas) e som de vitória no Nível 3.
- * Chame esta função ao cruzar a chegada no Nível 3 em vez de abrir o diálogo imediatamente.
- */
 export function triggerLevel3VictoryCelebration(
   ctx: CanvasRenderingContext2D,
   viewportWidth = 1024,
@@ -255,7 +344,6 @@ function drawVictoryCelebrationOverlay(
   ctx.save();
   ctx.globalAlpha = fadeOut;
 
-  // Faíscas luminosas de comemoração
   for (let i = state.sparks.length - 1; i >= 0; i--) {
     const sp = state.sparks[i]!;
     sp.life += dt;
@@ -279,7 +367,6 @@ function drawVictoryCelebrationOverlay(
     ctx.restore();
   }
 
-  // Papel picado / confetes caindo e girando
   for (const c of state.confetti) {
     c.swayPhase += dt * 5.2;
     c.x += (c.vx + Math.sin(c.swayPhase) * 42) * dt;
@@ -305,7 +392,6 @@ function drawVictoryCelebrationOverlay(
     ctx.restore();
   }
 
-  // Faixa de vitória na tela (sem modal/diálogo bloqueante)
   const pulse = 1 + Math.sin(elapsed * 0.012) * 0.025;
   const badgeW = Math.min(410, w * 0.62);
   const badgeH = 44;
@@ -420,13 +506,13 @@ function getHoodPalette(carDef: CarDefinition, visualState: CarVisualState): Hoo
   switch (carDef.atlasRow) {
     case 0:
       return {
-        highlight: '#fecaca',
-        gloss: 'rgba(255, 255, 255, 0.55)',
-        primary: '#ef4444',
-        secondary: '#7f1d1d',
-        stripe: 'rgba(255, 255, 255, 0.28)',
-        headlight: '#fef9c3',
-        wheelAccent: '#ef4444',
+        highlight: '#fef9c3',
+        gloss: 'rgba(255, 255, 255, 0.62)',
+        primary: '#eab308',
+        secondary: '#713f12',
+        stripe: 'rgba(15, 23, 42, 0.28)',
+        headlight: '#fefce8',
+        wheelAccent: '#facc15',
       };
     case 1:
       return {
@@ -471,7 +557,12 @@ function getHoodPalette(carDef: CarDefinition, visualState: CarVisualState): Hoo
   }
 }
 
-function drawMoon(ctx: CanvasRenderingContext2D, moonX: number, moonY: number, radius: number): void {
+function drawMoon(
+  ctx: CanvasRenderingContext2D,
+  moonX: number,
+  moonY: number,
+  radius: number,
+): void {
   ctx.save();
   const halo = ctx.createRadialGradient(moonX, moonY, radius * 0.2, moonX, moonY, radius * 4.5);
   halo.addColorStop(0, 'rgba(226, 232, 240, 0.45)');
@@ -1127,7 +1218,7 @@ function drawGpsMiniMap(
     const p = clampInsideTrackOnMap(obs.x, obs.y);
     ctx.fillStyle = '#f97316';
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 1.8, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, 2.2, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -1476,6 +1567,13 @@ export function renderTestTrackLevel3Frame(params: RenderFrameParams): void {
   const { checkpoints: extendedCheckpoints, finishZone: extendedFinishZone } =
     buildExtendedLevel3Track(config, checkpoints, LEVEL3_CHECKPOINT_COUNT);
 
+  const level3Obstacles = resolveTwoLevel3Obstacles(
+    config.spawn,
+    extendedCheckpoints,
+    extendedFinishZone,
+    obstacles,
+  );
+
   for (const cp of extendedCheckpoints) {
     if (!cp.passed) {
       const distToCp = Math.hypot(carPhysics.x - cp.x, carPhysics.y - cp.y);
@@ -1799,56 +1897,56 @@ export function renderTestTrackLevel3Frame(params: RenderFrameParams): void {
     drawFinishApproachBanner(ctx, w, horizonY, passedCount);
   }
 
-  if (obstacles.length > 0) {
-    const visibleObstacles = obstacles
-      .map((obs, idx) => {
-        const dx = obs.x - carPhysics.x;
-        const dy = obs.y - carPhysics.y;
-        const lateralWorld = dx * rx + dy * ry;
-        const rawLane = lateralWorld / 240;
-        const sideSign = Math.abs(rawLane) > 0.12 ? Math.sign(rawLane) : idx % 2 === 0 ? -1 : 1;
-        const sideLane = sideSign * Math.min(0.72, Math.max(0.46, Math.abs(rawLane)));
+  const visibleObstacles = level3Obstacles
+    .map((obs, idx) => {
+      const dx = obs.x - carPhysics.x;
+      const dy = obs.y - carPhysics.y;
+      const lateralWorld = dx * rx + dy * ry;
+      const rawLane = lateralWorld / 240;
+      const sideSign = Math.abs(rawLane) > 0.12 ? Math.sign(rawLane) : idx === 0 ? -1 : 1;
+      const sideLane = sideSign * Math.min(0.68, Math.max(0.32, Math.abs(rawLane)));
 
-        const proj = projectAlignedOnRoad(obs.x, obs.y, sideLane);
-        return proj ? { obs, proj } : null;
-      })
-      .filter(
-        (
-          item,
-        ): item is {
-          obs: TrackObstacle;
-          proj: NonNullable<ReturnType<typeof projectAlignedOnRoad>>;
-        } => item !== null,
-      )
-      .sort((a, b) => b.proj.dist - a.proj.dist);
+      const proj = projectAlignedOnRoad(obs.x, obs.y, sideLane);
+      return proj ? { obs, proj } : null;
+    })
+    .filter(
+      (
+        item,
+      ): item is {
+        obs: TrackObstacle;
+        proj: NonNullable<ReturnType<typeof projectAlignedOnRoad>>;
+      } => item !== null,
+    )
+    .sort((a, b) => b.proj.dist - a.proj.dist);
 
-    for (const { obs, proj: p } of visibleObstacles) {
-      const ow = Math.max(10, obs.width * 0.42 * p.scale);
-      const oh = Math.max(12, obs.height * 0.52 * p.scale);
+  for (const { obs, proj: p } of visibleObstacles) {
+    const baseWidth = obs.width || 48;
+    const baseHeight = obs.height || 54;
+    const ow = Math.max(12, baseWidth * 0.45 * p.scale);
+    const oh = Math.max(14, baseHeight * 0.56 * p.scale);
 
-      ctx.save();
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-      ctx.beginPath();
-      ctx.ellipse(p.screenX, p.screenY, ow * 0.65, oh * 0.22, 0, 0, Math.PI * 2);
-      ctx.fill();
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(p.screenX, p.screenY, ow * 0.65, oh * 0.22, 0, 0, Math.PI * 2);
+    ctx.fill();
 
-      ctx.fillStyle = '#f97316';
-      ctx.beginPath();
-      ctx.moveTo(p.screenX - ow * 0.45, p.screenY);
-      ctx.lineTo(p.screenX - ow * 0.18, p.screenY - oh);
-      ctx.lineTo(p.screenX + ow * 0.18, p.screenY - oh);
-      ctx.lineTo(p.screenX + ow * 0.45, p.screenY);
-      ctx.closePath();
-      ctx.fill();
+    ctx.fillStyle = '#f97316';
+    ctx.beginPath();
+    ctx.moveTo(p.screenX - ow * 0.45, p.screenY);
+    ctx.lineTo(p.screenX - ow * 0.18, p.screenY - oh);
+    ctx.lineTo(p.screenX + ow * 0.18, p.screenY - oh);
+    ctx.lineTo(p.screenX + ow * 0.45, p.screenY);
+    ctx.closePath();
+    ctx.fill();
 
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = Math.max(1.5, 2.5 * p.scale);
-      ctx.beginPath();
-      ctx.moveTo(p.screenX - ow * 0.28, p.screenY - oh * 0.45);
-      ctx.lineTo(p.screenX + ow * 0.28, p.screenY - oh * 0.45);
-      ctx.stroke();
-      ctx.restore();
-    }
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = Math.max(1.5, 2.5 * p.scale);
+    ctx.beginPath();
+    ctx.moveTo(p.screenX - ow * 0.28, p.screenY - oh * 0.45);
+    ctx.lineTo(p.screenX + ow * 0.28, p.screenY - oh * 0.45);
+    ctx.stroke();
+    ctx.restore();
   }
 
   beforeCockpit?.({ projectAhead });
@@ -1873,7 +1971,7 @@ export function renderTestTrackLevel3Frame(params: RenderFrameParams): void {
     extendedFinishZone,
     carPhysics,
     extendedCheckpoints,
-    obstacles,
+    level3Obstacles,
     tracker.trail,
     palette.wheelAccent,
   );

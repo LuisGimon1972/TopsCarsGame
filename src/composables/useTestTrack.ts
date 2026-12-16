@@ -45,6 +45,10 @@ export function useTestTrack(
   const lastResult = ref<TestTrackResult | null>(null);
   const extendedExtraPassed = ref(0);
 
+  const isVictory = computed(
+    () => level.value === 3 && (status.value === 'passed' || lastResult.value?.passed === true),
+  );
+
   const checkpoints = ref<TrackCheckpoint[]>(
     config.checkpoints.map((cp) => ({ ...cp, passed: false })),
   );
@@ -132,6 +136,18 @@ export function useTestTrack(
     resetTrackState();
     forcedLevel.value = keepLevel;
     status.value = 'running';
+  };
+
+  /**
+   * Força o reinício completo do sistema a partir do Nível 1,
+   * limpando vitória, nível forçado e estados da pista.
+   */
+  const forceRestartSystem = (autoStart = false) => {
+    forcedLevel.value = 1;
+    resetTrackState();
+    if (autoStart) {
+      status.value = 'running';
+    }
   };
 
   const finishAttempt = (carId: CarId, passed: boolean, reason: FailureReason) => {
@@ -270,6 +286,7 @@ export function useTestTrack(
     level,
     isLevel2,
     isLevel3,
+    isVictory,
     status,
     failureReason,
     elapsedTimeMs,
@@ -283,6 +300,7 @@ export function useTestTrack(
     lastResult,
     startTestTrack,
     resetTrackState,
+    forceRestartSystem,
     setTrackLevel,
     setLevel2Mode,
     tickTimer,

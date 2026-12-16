@@ -141,13 +141,13 @@ function getHoodPalette(carDef: CarDefinition, visualState: CarVisualState): Hoo
   switch (carDef.atlasRow) {
     case 0:
       return {
-        highlight: '#fecaca',
-        gloss: 'rgba(255, 255, 255, 0.55)',
-        primary: '#ef4444',
-        secondary: '#7f1d1d',
-        stripe: 'rgba(255, 255, 255, 0.28)',
-        headlight: '#fef9c3',
-        wheelAccent: '#ef4444',
+        highlight: '#bae6fd',
+        gloss: 'rgba(255, 255, 255, 0.58)',
+        primary: '#2563eb',
+        secondary: '#172554',
+        stripe: 'rgba(250, 204, 21, 0.36)',
+        headlight: '#e0f2fe',
+        wheelAccent: '#38bdf8',
       };
     case 1:
       return {

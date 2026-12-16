@@ -44,6 +44,7 @@
         <TestTrackHud
           :level="currentLevel"
           :status="testTrack.status.value"
+          :is-victory="isLevel3Victory"
           :elapsed-time-ms="testTrack.elapsedTimeMs.value"
           :target-time-ms="activeTrackConfig.targetTimeMs"
           :collisions="testTrack.collisions.value"
@@ -53,15 +54,15 @@
           :muted="soundFX.muted.value"
           @start="handleStartTest"
           @restart="handleRestartTest"
+          @restart-from-level-1="handleRestartFullGame"
           @toggle-mute="soundFX.toggleMute"
         />
       </div>
 
+      <!-- AQUI: logo abaixo do TestTrackHud e acima do q-card do canvas -->
       <transition name="q-transition--fade">
         <q-banner
-          v-if="
-            currentLevel === 3 && testTrack.status.value === 'passed' && testTrack.lastResult.value
-          "
+          v-if="isLevel3Victory"
           rounded
           class="bg-dark q-mb-md q-pa-sm"
           style="border: 1px solid rgba(74, 222, 128, 0.5)"
@@ -77,32 +78,19 @@
               </div>
               <div class="text-caption text-grey-3">
                 Tempo:
-                <strong>{{ (testTrack.lastResult.value.elapsedTimeMs / 1000).toFixed(1) }}s</strong>
-                · Colisões: <strong>{{ testTrack.lastResult.value.collisions }}</strong> ·
-                Checkpoints: <strong>10/10</strong>
+                <strong
+                  >{{
+                    ((testTrack.lastResult.value?.elapsedTimeMs ?? 0) / 1000).toFixed(1)
+                  }}s</strong
+                >
+                · Colisões: <strong>{{ testTrack.lastResult.value?.collisions ?? 0 }}</strong> ·
+                Checkpoints:
+                <strong
+                  >{{ testTrack.lastResult.value?.checkpointsCompleted ?? 0 }}/{{
+                    testTrack.lastResult.value?.checkpointsTotal ?? 10
+                  }}</strong
+                >
               </div>
-            </div>
-
-            <div class="row items-center q-gutter-xs">
-              <q-btn
-                unelevated
-                dense
-                color="amber-8"
-                text-color="black"
-                icon="replay"
-                label="Tentar Novamente"
-                @click="handleRestartTest"
-              />
-              <q-btn
-                class="action-btn"
-                unelevated
-                dense
-                color="positive"
-                text-color="white"
-                icon="flag"
-                label="Próxima Prova"
-                @click="handleGoToNextLevel"
-              />
             </div>
           </div>
         </q-banner>
@@ -345,11 +333,18 @@ function applyLevel(level: LevelNumber): void {
   soundFX.stopEngineSound();
   testTrack.resetTrackState();
   mountTrackLoop();
+  loopInstance?.resetCar();
 }
 
-function handleSelectLevel(level: LevelNumber | null): void {
-  if (!level || testTrack.status.value === 'running') return;
-  applyLevel(level);
+function handleRestartFullGame(): void {
+  Object.assign(drivingInput, {
+    accelerate: false,
+    brake: false,
+    turnLeft: false,
+    turnRight: false,
+    boost: false,
+  });
+  applyLevel(1);
 }
 
 function handleStartTest(): void {
@@ -420,6 +415,15 @@ watch(
   { immediate: true },
 );
 
+const isLevel3Victory = computed(() => {
+  if (currentLevel.value !== 3) return false;
+  if (testTrack.status.value !== 'passed') return false;
+  const res = testTrack.lastResult.value;
+  if (!res || res.passed !== true) return false;
+  const total = res.checkpointsTotal || 10;
+  return res.checkpointsCompleted >= total;
+});
+
 watch(currentLevel, (lvl) => {
   syncTrackLevel(lvl);
   if (lvl === 3) {
@@ -435,7 +439,7 @@ onMounted(async () => {
   window.addEventListener('keyup', onKeyUp);
 
   try {
-    const atlases = await loadGameAtlases('/images/AtlasCarros.png', '/images/AtlasPistas.png');
+    const atlases = await loadGameAtlases('./images/AtlasCarros.png', './images/AtlasPistas.png');
     atlasesRef.value = atlases;
     mountTrackLoop();
   } catch (err) {
