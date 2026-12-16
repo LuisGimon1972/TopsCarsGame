@@ -59,7 +59,7 @@
         />
       </div>
 
-      <!-- AQUI: logo abaixo do TestTrackHud e acima do q-card do canvas -->
+      <!-- Banner de resultado do Nível 3 logo abaixo do TestTrackHud -->
       <transition name="q-transition--fade">
         <q-banner
           v-if="isLevel3Victory"
@@ -78,20 +78,59 @@
               </div>
               <div class="text-caption text-grey-3">
                 Tempo:
-                <strong
-                  >{{
-                    ((testTrack.lastResult.value?.elapsedTimeMs ?? 0) / 1000).toFixed(1)
-                  }}s</strong
-                >
+                <strong>
+                  {{ ((testTrack.lastResult.value?.elapsedTimeMs ?? 0) / 1000).toFixed(1) }}s
+                </strong>
                 · Colisões: <strong>{{ testTrack.lastResult.value?.collisions ?? 0 }}</strong> ·
                 Checkpoints:
-                <strong
-                  >{{ testTrack.lastResult.value?.checkpointsCompleted ?? 0 }}/{{
+                <strong>
+                  {{ testTrack.lastResult.value?.checkpointsCompleted ?? 0 }}/{{
                     testTrack.lastResult.value?.checkpointsTotal ?? 10
-                  }}</strong
-                >
+                  }}
+                </strong>
               </div>
             </div>
+          </div>
+        </q-banner>
+
+        <q-banner
+          v-else-if="isLevel3Failed"
+          rounded
+          class="bg-dark q-mb-md q-pa-sm"
+          style="border: 1px solid rgba(248, 113, 113, 0.5)"
+        >
+          <template #avatar>
+            <q-icon name="warning_amber" color="red-4" size="28px" />
+          </template>
+
+          <div class="row items-center justify-between q-gutter-sm">
+            <div>
+              <div class="text-subtitle2 text-weight-bold text-negative">
+                Nível 3 não concluído — Tente novamente!
+              </div>
+              <div class="text-caption text-grey-3">
+                Tempo:
+                <strong>
+                  {{ ((testTrack.lastResult.value?.elapsedTimeMs ?? 0) / 1000).toFixed(1) }}s
+                </strong>
+                · Colisões: <strong>{{ testTrack.lastResult.value?.collisions ?? 0 }}</strong> ·
+                Checkpoints:
+                <strong>
+                  {{ testTrack.lastResult.value?.checkpointsCompleted ?? 0 }}/{{
+                    testTrack.lastResult.value?.checkpointsTotal ?? 10
+                  }}
+                </strong>
+              </div>
+            </div>
+
+            <q-btn
+              dense
+              color="amber-5"
+              text-color="dark"
+              label="Tentar Novamente"
+              class="action-btn q-px-sm"
+              @click="handleRestartTest"
+            />
           </div>
         </q-banner>
       </transition>
@@ -106,7 +145,7 @@
             ref="canvasRef"
             width="960"
             height="540"
-            style="width: 100%; max-width: 960px; height: auto; display: block"
+            style="width: 100%; max-width: 960px; height: auto; display: block; touch-action: none"
           />
 
           <q-inner-loading :showing="loadingAtlases">
@@ -141,10 +180,7 @@ import { useTestTrack, type TrackLevel } from '../composables/useTestTrack';
 import { CARS_CONFIG } from '../config/cars.config';
 import { TEST_TRACK_CONFIG, TEST_TRACK_LEVELS } from '../config/testTrack.config';
 import { loadGameAtlases, type LoadedAtlases } from '../engine/AtlasLoader';
-import {
-  isLevel3VictoryCelebrationFinished,
-  triggerLevel3VictoryCelebration,
-} from '../engine/CanvasRendererLevel3';
+import { triggerLevel3VictoryCelebration } from '../engine/CanvasRendererLevel3';
 import type { DrivingInput } from '../engine/PhysicsStep';
 import { TestTrackLoop } from '../engine/TestTrackLoop';
 import type { CarId } from '../types/car.types';
@@ -171,7 +207,7 @@ function getTrackConfigForLevel(lvl: LevelNumber): TestTrackConfig {
     return {
       ...chosen,
       id: chosen.id.includes('level-3') ? chosen.id : `${chosen.id}-level-3`,
-      title: chosen.title.includes('Nível 3') ? chosen.title : `Nível 3: Circuito Técnico Noturno`,
+      title: chosen.title.includes('Nível 3') ? chosen.title : 'Nível 3: Circuito Técnico Noturno',
     };
   }
 
@@ -182,12 +218,6 @@ const currentLevel = ref<LevelNumber>(1);
 const activeTrackConfig = computed(() => getTrackConfigForLevel(currentLevel.value));
 const isLevel2 = computed(() => currentLevel.value === 2);
 
-const hudCheckpointsTotal = computed(() => {
-  if (currentLevel.value === 3) return 10;
-  if (currentLevel.value === 2) return 9;
-  return testTrack.checkpointsTotal.value;
-});
-
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const selectedCarId = ref<CarId>(getDefaultPlayerCarId());
 const loadingAtlases = ref(true);
@@ -196,14 +226,20 @@ const resultModalOpen = ref(false);
 const atlasesRef = ref<LoadedAtlases | null>(null);
 
 let loopInstance: TestTrackLoop | null = null;
-let victoryAnimFrameId: number | null = null;
 let level3CelebrationTriggered = false;
+let isUnmounted = false;
 
 const { getStageProgress } = useGameStorage();
 const soundFX = useSoundFX();
 const testTrack = useTestTrack(activeTrackConfig.value, isLevel2.value);
 
-const selectedCarDef = computed(() => CARS_CONFIG[selectedCarId.value]);
+const hudCheckpointsTotal = computed(() => {
+  if (currentLevel.value === 3) return 10;
+  if (currentLevel.value === 2) return 9;
+  return testTrack.checkpointsTotal.value;
+});
+
+const selectedCarDef = computed(() => CARS_CONFIG[selectedCarId.value] ?? allCars[0]!);
 const stageProgress = computed(() => getStageProgress(activeTrackConfig.value.id));
 
 const drivingInput = reactive<DrivingInput>({
@@ -214,42 +250,44 @@ const drivingInput = reactive<DrivingInput>({
   boost: false,
 });
 
+function resetDrivingInput(): void {
+  drivingInput.accelerate = false;
+  drivingInput.brake = false;
+  drivingInput.turnLeft = false;
+  drivingInput.turnRight = false;
+  drivingInput.boost = false;
+}
+
 function clearVictoryEffects(): void {
   level3CelebrationTriggered = false;
-  if (victoryAnimFrameId !== null) {
-    window.cancelAnimationFrame(victoryAnimFrameId);
-    victoryAnimFrameId = null;
-  }
 }
 
 function startLevel3VictoryCelebrationFlow(): void {
   const canvas = canvasRef.value;
   const ctx = canvas?.getContext('2d');
-  if (!canvas || !ctx) {
-    return;
-  }
+  if (!canvas || !ctx) return;
 
   clearVictoryEffects();
   level3CelebrationTriggered = true;
   triggerLevel3VictoryCelebration(ctx, canvas.width, canvas.height);
-
-  const stepCelebration = () => {
-    if (!canvasRef.value) return;
-    if (!isLevel3VictoryCelebrationFinished(ctx)) {
-      victoryAnimFrameId = window.requestAnimationFrame(stepCelebration);
-    } else {
-      victoryAnimFrameId = null;
-    }
-  };
-  victoryAnimFrameId = window.requestAnimationFrame(stepCelebration);
 }
 
 function syncTrackLevel(lvl: LevelNumber): void {
   testTrack.setTrackLevel(lvl);
 }
 
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+}
+
 function handleKeyChange(e: KeyboardEvent, pressed: boolean): void {
+  if (isEditableTarget(e.target)) return;
+
   const key = e.key.toLowerCase();
+  let matchedGameKey = true;
+
   if (key === 'arrowup' || key === 'w') {
     drivingInput.accelerate = pressed;
   } else if (key === 'arrowdown' || key === 's') {
@@ -260,11 +298,18 @@ function handleKeyChange(e: KeyboardEvent, pressed: boolean): void {
     drivingInput.turnRight = pressed;
   } else if (key === 'shift' || key === ' ') {
     drivingInput.boost = pressed;
+  } else {
+    matchedGameKey = false;
+  }
+
+  if (matchedGameKey && testTrack.status.value === 'running') {
+    e.preventDefault();
   }
 }
 
 const onKeyDown = (e: KeyboardEvent) => handleKeyChange(e, true);
 const onKeyUp = (e: KeyboardEvent) => handleKeyChange(e, false);
+const onWindowBlur = () => resetDrivingInput();
 
 function handleTouchInput(patch: Partial<DrivingInput>): void {
   Object.assign(drivingInput, patch);
@@ -273,7 +318,7 @@ function handleTouchInput(patch: Partial<DrivingInput>): void {
 function mountTrackLoop(): void {
   const canvas = canvasRef.value;
   const atlases = atlasesRef.value;
-  if (!canvas || !atlases) return;
+  if (!canvas || !atlases || isUnmounted) return;
 
   loopInstance?.stop();
   loopInstance = null;
@@ -299,7 +344,11 @@ function mountTrackLoop(): void {
     },
     onExtendedCheckpointCount: (passedCount) => {
       if (currentLevel.value === 2 || currentLevel.value === 3) {
+        const prevCompleted = testTrack.checkpointsCompleted.value;
         testTrack.setExtendedCheckpointProgress(passedCount);
+        if (passedCount > prevCompleted) {
+          soundFX.playCheckpoint();
+        }
       }
     },
     onCollision: (obstacleId) => {
@@ -327,6 +376,7 @@ function mountTrackLoop(): void {
 
 function applyLevel(level: LevelNumber): void {
   clearVictoryEffects();
+  resetDrivingInput();
   currentLevel.value = level;
   syncTrackLevel(level);
   resultModalOpen.value = false;
@@ -337,18 +387,12 @@ function applyLevel(level: LevelNumber): void {
 }
 
 function handleRestartFullGame(): void {
-  Object.assign(drivingInput, {
-    accelerate: false,
-    brake: false,
-    turnLeft: false,
-    turnRight: false,
-    boost: false,
-  });
   applyLevel(1);
 }
 
 function handleStartTest(): void {
   clearVictoryEffects();
+  resetDrivingInput();
   syncTrackLevel(currentLevel.value);
   resultModalOpen.value = false;
   soundFX.stopEngineSound();
@@ -363,6 +407,7 @@ function handleRestartTest(): void {
 function handleSelectCar(carId: CarId): void {
   if (testTrack.status.value === 'running') return;
   clearVictoryEffects();
+  resetDrivingInput();
   selectedCarId.value = carId;
   soundFX.stopEngineSound();
   loopInstance?.resetCar();
@@ -371,6 +416,7 @@ function handleSelectCar(carId: CarId): void {
 
 function handleGoToNextLevel(): void {
   clearVictoryEffects();
+  resetDrivingInput();
   resultModalOpen.value = false;
   soundFX.stopEngineSound();
   const nextLevel: LevelNumber = currentLevel.value === 1 ? 2 : currentLevel.value === 2 ? 3 : 1;
@@ -379,6 +425,7 @@ function handleGoToNextLevel(): void {
 
 function handleBackToGarage(): void {
   clearVictoryEffects();
+  resetDrivingInput();
   resultModalOpen.value = false;
   soundFX.stopEngineSound();
   loopInstance?.resetCar();
@@ -390,6 +437,7 @@ function openResultIfFinished(): void {
     (testTrack.status.value === 'passed' || testTrack.status.value === 'failed') &&
     testTrack.lastResult.value
   ) {
+    resetDrivingInput();
     soundFX.stopEngineSound();
 
     // No Nível 3 o modal nunca é aberto; vitória dispara apenas efeitos visuais e sonoros
@@ -424,6 +472,11 @@ const isLevel3Victory = computed(() => {
   return res.checkpointsCompleted >= total;
 });
 
+const isLevel3Failed = computed(() => {
+  if (currentLevel.value !== 3) return false;
+  return testTrack.status.value === 'failed' && Boolean(testTrack.lastResult.value);
+});
+
 watch(currentLevel, (lvl) => {
   syncTrackLevel(lvl);
   if (lvl === 3) {
@@ -437,28 +490,38 @@ onMounted(async () => {
 
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('blur', onWindowBlur);
 
   try {
     const atlases = await loadGameAtlases('./images/AtlasCarros.png', './images/AtlasPistas.png');
+    if (isUnmounted) return;
     atlasesRef.value = atlases;
     mountTrackLoop();
   } catch (err) {
-    loadError.value = err instanceof Error ? err.message : 'Erro ao carregar os atlas do jogo.';
+    if (!isUnmounted) {
+      loadError.value = err instanceof Error ? err.message : 'Erro ao carregar os atlas do jogo.';
+    }
   } finally {
-    loadingAtlases.value = false;
+    if (!isUnmounted) {
+      loadingAtlases.value = false;
+    }
   }
 });
 
 onBeforeUnmount(() => {
+  isUnmounted = true;
   clearVictoryEffects();
+  resetDrivingInput();
   window.removeEventListener('keydown', onKeyDown);
   window.removeEventListener('keyup', onKeyUp);
+  window.removeEventListener('blur', onWindowBlur);
   loopInstance?.stop();
   loopInstance = null;
   soundFX.stopEngineSound();
   soundFX.dispose();
 });
 </script>
+
 <style scoped>
 .action-btn {
   border-radius: 10px;

@@ -238,7 +238,7 @@ export class TestTrackLoop {
         config: this.config,
         checkpoints: initialTrack.checkpoints,
         finishZone: initialTrack.finishZone,
-        roadHalfWidth: 68,
+        roadHalfWidth: 165,
         extendForLevel2: level === 2,
         extendForLevel3: level === 3,
       },
@@ -290,12 +290,6 @@ export class TestTrackLoop {
     const activeTrack = this.getActiveTrackData(level);
 
     if (level === 3) {
-      const baseCheckpoints = this.callbacks.getCheckpoints().slice(0, LEVEL3_REQUIRED_CHECKPOINTS);
-      const syncedBase = baseCheckpoints.map((cp, idx) => ({
-        ...cp,
-        passed: activeTrack.checkpoints[idx]?.passed ?? cp.passed,
-      }));
-
       renderTestTrackLevel3Frame({
         ctx,
         viewportWidth: this.canvas.width,
@@ -305,16 +299,10 @@ export class TestTrackLoop {
         carPhysics: this.carState,
         carDef: this.callbacks.getCarDef(),
         carVisualState: this.visualState,
-        checkpoints: syncedBase,
+        checkpoints: activeTrack.checkpoints,
         obstacles,
       });
     } else if (level === 2) {
-      const baseCheckpoints = this.callbacks.getCheckpoints().slice(0, 8);
-      const syncedBase = baseCheckpoints.map((cp, idx) => ({
-        ...cp,
-        passed: activeTrack.checkpoints[idx]?.passed ?? cp.passed,
-      }));
-
       renderTestTrackLevel2Frame({
         ctx,
         viewportWidth: this.canvas.width,
@@ -324,7 +312,7 @@ export class TestTrackLoop {
         carPhysics: this.carState,
         carDef: this.callbacks.getCarDef(),
         carVisualState: this.visualState,
-        checkpoints: syncedBase,
+        checkpoints: activeTrack.checkpoints,
         obstacles,
       });
     } else {

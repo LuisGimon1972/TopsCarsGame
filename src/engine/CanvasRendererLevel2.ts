@@ -37,7 +37,13 @@ export interface RenderFrameParams {
 interface ForwardTracker {
   lastX: number;
   lastY: number;
+  lastAngle: number;
+  lastTime: number;
+  lastDt: number;
   accumulatedForward: number;
+  smoothSteer: number;
+  smoothSpeed: number;
+  smoothLane: number;
   trail: Array<{ x: number; y: number }>;
 }
 
@@ -56,18 +62,38 @@ const MAX_TRAIL_POINTS = 900;
 
 export const getExtendedLevel2Track = buildExtendedLevel2Track;
 
+function positiveMod(value: number, mod: number): number {
+  return ((value % mod) + mod) % mod;
+}
+
+function normalizeAngle(rad: number): number {
+  let a = rad;
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
 function updateTrackProgress(
   ctx: CanvasRenderingContext2D,
   carPhysics: CarPhysicsState,
   spawn: { x: number; y: number },
-  targetPoint?: { x: number; y: number },
 ): ForwardTracker {
+  const fx = Math.cos(carPhysics.angle);
+  const fy = Math.sin(carPhysics.angle);
+  const now = performance.now();
+
   let tracker = forwardTrackersLevel2.get(ctx);
   if (!tracker) {
     tracker = {
       lastX: carPhysics.x,
       lastY: carPhysics.y,
+      lastAngle: carPhysics.angle,
+      lastTime: now,
+      lastDt: 1 / 60,
       accumulatedForward: Math.hypot(carPhysics.x - spawn.x, carPhysics.y - spawn.y),
+      smoothSteer: 0,
+      smoothSpeed: 0,
+      smoothLane: 0,
       trail: [
         { x: spawn.x, y: spawn.y },
         { x: carPhysics.x, y: carPhysics.y },
@@ -85,44 +111,42 @@ function updateTrackProgress(
   if (distFromSpawn < 24 && stepDist > 90) {
     tracker.lastX = carPhysics.x;
     tracker.lastY = carPhysics.y;
+    tracker.lastAngle = carPhysics.angle;
+    tracker.lastTime = now;
+    tracker.lastDt = 1 / 60;
     tracker.accumulatedForward = 0;
+    tracker.smoothSteer = 0;
+    tracker.smoothSpeed = 0;
+    tracker.smoothLane = 0;
     tracker.trail = [{ x: spawn.x, y: spawn.y }];
     return tracker;
   }
 
-  if (stepDist >= 5) {
+  const lastTrailPt = tracker.trail[tracker.trail.length - 1];
+  if (!lastTrailPt || Math.hypot(carPhysics.x - lastTrailPt.x, carPhysics.y - lastTrailPt.y) >= 5) {
     tracker.trail.push({ x: carPhysics.x, y: carPhysics.y });
     if (tracker.trail.length > MAX_TRAIL_POINTS) {
       tracker.trail.shift();
     }
-
-    if (targetPoint) {
-      const prevDistToTarget = Math.hypot(
-        tracker.lastX - targetPoint.x,
-        tracker.lastY - targetPoint.y,
-      );
-      const currDistToTarget = Math.hypot(
-        carPhysics.x - targetPoint.x,
-        carPhysics.y - targetPoint.y,
-      );
-      const deltaTowardsTarget = Math.max(0, prevDistToTarget - currDistToTarget);
-      tracker.accumulatedForward += Math.max(stepDist * 0.65, deltaTowardsTarget);
-    } else {
-      tracker.accumulatedForward += stepDist;
-    }
-
-    tracker.lastX = carPhysics.x;
-    tracker.lastY = carPhysics.y;
   }
 
-  return tracker;
-}
+  const dt = Math.max(0.004, Math.min(0.1, (now - tracker.lastTime) / 1000));
+  const signedForward = dx * fx + dy * fy;
+  const angleDelta = normalizeAngle(carPhysics.angle - tracker.lastAngle);
 
-function normalizeAngle(rad: number): number {
-  let a = rad;
-  while (a > Math.PI) a -= Math.PI * 2;
-  while (a < -Math.PI) a += Math.PI * 2;
-  return a;
+  const angularVel = angleDelta / dt;
+  const linearSpeed = signedForward / dt;
+
+  tracker.accumulatedForward += signedForward;
+  tracker.smoothSteer += (angularVel - tracker.smoothSteer) * Math.min(1, dt * 14);
+  tracker.smoothSpeed += (linearSpeed - tracker.smoothSpeed) * Math.min(1, dt * 10);
+  tracker.lastDt = dt;
+  tracker.lastTime = now;
+  tracker.lastX = carPhysics.x;
+  tracker.lastY = carPhysics.y;
+  tracker.lastAngle = carPhysics.angle;
+
+  return tracker;
 }
 
 function getHoodPalette(carDef: CarDefinition, visualState: CarVisualState): HoodPalette {
@@ -140,15 +164,6 @@ function getHoodPalette(carDef: CarDefinition, visualState: CarVisualState): Hoo
 
   switch (carDef.atlasRow) {
     case 0:
-      return {
-        highlight: '#bae6fd',
-        gloss: 'rgba(255, 255, 255, 0.58)',
-        primary: '#2563eb',
-        secondary: '#172554',
-        stripe: 'rgba(250, 204, 21, 0.36)',
-        headlight: '#e0f2fe',
-        wheelAccent: '#38bdf8',
-      };
     case 1:
       return {
         highlight: '#bae6fd',
@@ -267,7 +282,9 @@ function drawPineTree(
   ctx.fillRect(-3, -12, 6, 12);
 
   const canopyColors =
-    variant % 2 === 0 ? ['#14532d', '#166534', '#15803d'] : ['#0f3d2e', '#14532d', '#1e6b43'];
+    Math.abs(variant) % 2 === 0
+      ? ['#14532d', '#166534', '#15803d']
+      : ['#0f3d2e', '#14532d', '#1e6b43'];
 
   const tiers = [
     { yTop: -46, yBot: -24, halfW: 15, color: canopyColors[0] },
@@ -648,10 +665,11 @@ function drawGpsMiniMap(
     { x: finishZone.x, y: finishZone.y },
   ];
 
-  let minX = routeNodes[0]!.x;
-  let maxX = routeNodes[0]!.x;
-  let minY = routeNodes[0]!.y;
-  let maxY = routeNodes[0]!.y;
+  const firstNode = routeNodes[0] ?? { x: spawn.x, y: spawn.y };
+  let minX = firstNode.x;
+  let maxX = firstNode.x;
+  let minY = firstNode.y;
+  let maxY = firstNode.y;
 
   for (const pt of routeNodes) {
     if (pt.x < minX) minX = pt.x;
@@ -675,48 +693,6 @@ function drawGpsMiniMap(
     x: centerMapX + (wx - centerWorldX) * scale,
     y: centerMapY + (wy - centerWorldY) * scale,
   });
-
-  const roadVisualHalfWidthPx = 2.8;
-  const clampInsideTrackOnMap = (wx: number, wy: number) => {
-    const raw = toMap(wx, wy);
-    if (routeNodes.length < 2) return raw;
-
-    let bestDistSq = Infinity;
-    let closestX = raw.x;
-    let closestY = raw.y;
-
-    for (let i = 0; i < routeNodes.length - 1; i++) {
-      const a = toMap(routeNodes[i]!.x, routeNodes[i]!.y);
-      const b = toMap(routeNodes[i + 1]!.x, routeNodes[i + 1]!.y);
-      const vx = b.x - a.x;
-      const vy = b.y - a.y;
-      const lenSq = vx * vx + vy * vy;
-      const t =
-        lenSq > 0 ? Math.max(0, Math.min(1, ((raw.x - a.x) * vx + (raw.y - a.y) * vy) / lenSq)) : 0;
-
-      const px = a.x + vx * t;
-      const py = a.y + vy * t;
-      const dx = raw.x - px;
-      const dy = raw.y - py;
-      const distSq = dx * dx + dy * dy;
-
-      if (distSq < bestDistSq) {
-        bestDistSq = distSq;
-        closestX = px;
-        closestY = py;
-      }
-    }
-
-    const dist = Math.sqrt(bestDistSq);
-    if (dist <= roadVisualHalfWidthPx || dist === 0) {
-      return raw;
-    }
-
-    return {
-      x: closestX + ((raw.x - closestX) / dist) * roadVisualHalfWidthPx,
-      y: closestY + ((raw.y - closestY) / dist) * roadVisualHalfWidthPx,
-    };
-  };
 
   ctx.save();
 
@@ -789,7 +765,7 @@ function drawGpsMiniMap(
     ctx.lineJoin = 'round';
     ctx.beginPath();
     trail.forEach((pt, idx) => {
-      const p = clampInsideTrackOnMap(pt.x, pt.y);
+      const p = toMap(pt.x, pt.y);
       if (idx === 0) ctx.moveTo(p.x, p.y);
       else ctx.lineTo(p.x, p.y);
     });
@@ -797,7 +773,7 @@ function drawGpsMiniMap(
   }
 
   for (const obs of obstacles) {
-    const p = clampInsideTrackOnMap(obs.x, obs.y);
+    const p = toMap(obs.x, obs.y);
     ctx.fillStyle = '#f97316';
     ctx.beginPath();
     ctx.arc(p.x, p.y, 1.8, 0, Math.PI * 2);
@@ -836,7 +812,7 @@ function drawGpsMiniMap(
   ctx.fillRect(finishPt.x - 3.5, finishPt.y - 3.5, 7, 7);
   ctx.strokeRect(finishPt.x - 3.5, finishPt.y - 3.5, 7, 7);
 
-  const carPt = clampInsideTrackOnMap(carPhysics.x, carPhysics.y);
+  const carPt = toMap(carPhysics.x, carPhysics.y);
   ctx.save();
   ctx.translate(carPt.x, carPt.y);
   ctx.rotate(carPhysics.angle);
@@ -865,7 +841,6 @@ function computeRoadCurveMetrics(
   nextCheckpointIndex: number,
   finishZone: { x: number; y: number },
 ): {
-  steerDelta: number;
   immediateCurve: number;
   upcomingCurve: number;
   totalCurveOffset: number;
@@ -883,7 +858,7 @@ function computeRoadCurveMetrics(
   }
   upcomingPoints.push({ x: finishZone.x, y: finishZone.y });
 
-  const firstTarget = upcomingPoints[0]!;
+  const firstTarget = upcomingPoints[0] ?? finishZone;
   const angleToNext = Math.atan2(firstTarget.y - carPhysics.y, firstTarget.x - carPhysics.x);
   const steerDelta = normalizeAngle(angleToNext - carPhysics.angle);
 
@@ -899,7 +874,6 @@ function computeRoadCurveMetrics(
   }
 
   if (upcomingPoints.length >= 3) {
-    const p1 = upcomingPoints[0]!;
     const p2 = upcomingPoints[1]!;
     const p3 = upcomingPoints[2]!;
     const distToP2 = Math.hypot(p2.x - carPhysics.x, p2.y - carPhysics.y);
@@ -915,7 +889,6 @@ function computeRoadCurveMetrics(
   const upcomingCurve = Math.max(-1, Math.min(1, futureCurveDelta / 1.2)) * (w * 0.34);
 
   return {
-    steerDelta,
     immediateCurve,
     upcomingCurve,
     totalCurveOffset: immediateCurve + upcomingCurve,
@@ -939,11 +912,11 @@ function drawSunsetSkyAndHorizon(
   ctx.fillRect(0, 0, w, horizonY);
 
   const sunParallax = -carAngle * 85 - curveOffset * 0.25;
-  const sunX = ((((w * 0.62 + sunParallax) % (w + 200)) + (w + 200)) % (w + 200)) - 100;
+  const sunX = positiveMod(w * 0.62 + sunParallax, w + 200) - 100;
   const sunY = horizonY * 0.62;
   drawSunsetSun(ctx, sunX, sunY, Math.max(20, Math.min(36, w * 0.034)));
 
-  const cloudScroll = (carAngle * 95 + monotonicForward * 0.035) % (w + 320);
+  const cloudScroll = positiveMod(carAngle * 95 + monotonicForward * 0.035, w + 320);
   const cloudSeeds = [
     { baseX: -120, yRatio: 0.24, scale: 0.85, alpha: 0.22 },
     { baseX: 160, yRatio: 0.38, scale: 1.05, alpha: 0.26 },
@@ -951,7 +924,7 @@ function drawSunsetSkyAndHorizon(
     { baseX: 710, yRatio: 0.44, scale: 0.95, alpha: 0.22 },
   ];
   for (const c of cloudSeeds) {
-    const rawX = ((((c.baseX - cloudScroll) % (w + 320)) + (w + 320)) % (w + 320)) - 160;
+    const rawX = positiveMod(c.baseX - cloudScroll, w + 320) - 160;
     drawSunsetCloudCluster(ctx, rawX, horizonY * c.yRatio, c.scale, c.alpha);
   }
 
@@ -993,14 +966,18 @@ function drawCockpitAndHood(
   h: number,
   palette: HoodPalette,
   carVisualState: CarVisualState,
-  steerDelta: number,
+  smoothSteer: number,
+  smoothSpeed: number,
+  nowMs: number,
 ): void {
-  const hoodTilt = Math.max(-0.03, Math.min(0.03, -steerDelta * 0.025));
+  const hoodTilt = Math.max(-0.045, Math.min(0.045, -smoothSteer * 0.018));
+  const speedRatio = Math.min(1, Math.abs(smoothSpeed) / 450);
+  const engineBob = Math.sin(nowMs * 0.032) * (0.4 + speedRatio * 1.8);
   const hoodTopY = -Math.min(122, h * 0.23);
   const hw = w * 0.72;
 
   ctx.save();
-  ctx.translate(w * 0.5, h);
+  ctx.translate(w * 0.5, h + engineBob);
   ctx.rotate(hoodTilt);
 
   const hoodGrad = ctx.createLinearGradient(-hw * 0.45, hoodTopY - 10, hw * 0.45, 10);
@@ -1100,7 +1077,7 @@ function drawCockpitAndHood(
   const wheelRadius = Math.max(32, Math.min(50, hw * 0.072));
   const wheelCenterX = -hw * 0.22;
   const wheelCenterY = -36;
-  const wheelAngle = Math.max(-0.85, Math.min(0.85, steerDelta * 0.7));
+  const wheelAngle = Math.max(-1.05, Math.min(1.05, smoothSteer * 0.45));
 
   drawModernSteeringWheel(
     ctx,
@@ -1149,14 +1126,31 @@ export function renderTestTrackLevel2Frame(params: RenderFrameParams): void {
   }
 
   const nextCheckpointIndex = extendedCheckpoints.findIndex((cp) => !cp.passed);
-  const activeTarget =
-    nextCheckpointIndex >= 0 ? extendedCheckpoints[nextCheckpointIndex] : extendedFinishZone;
-
-  const tracker = updateTrackProgress(ctx, carPhysics, config.spawn, activeTarget);
+  const tracker = updateTrackProgress(ctx, carPhysics, config.spawn);
   const monotonicForward = tracker.accumulatedForward;
   const palette = getHoodPalette(carDef, carVisualState);
 
-  const { steerDelta, immediateCurve, upcomingCurve, totalCurveOffset } = computeRoadCurveMetrics(
+  const prevNode =
+    nextCheckpointIndex > 0
+      ? (extendedCheckpoints[nextCheckpointIndex - 1] ?? config.spawn)
+      : config.spawn;
+  const nextNode =
+    nextCheckpointIndex >= 0
+      ? (extendedCheckpoints[nextCheckpointIndex] ?? extendedFinishZone)
+      : extendedFinishZone;
+
+  const segDx = nextNode.x - prevNode.x;
+  const segDy = nextNode.y - prevNode.y;
+  const segLen = Math.hypot(segDx, segDy) || 1;
+  const segUx = segDx / segLen;
+  const segUy = segDy / segLen;
+  const lateralFromTrack =
+    (carPhysics.x - prevNode.x) * -segUy + (carPhysics.y - prevNode.y) * segUx;
+  const targetLane = Math.max(-0.92, Math.min(0.92, lateralFromTrack / 240));
+  tracker.smoothLane += (targetLane - tracker.smoothLane) * Math.min(1, tracker.lastDt * 10);
+  const carLane = tracker.smoothLane;
+
+  const { immediateCurve, upcomingCurve, totalCurveOffset } = computeRoadCurveMetrics(
     w,
     maxViewDist,
     carPhysics,
@@ -1174,9 +1168,12 @@ export function renderTestTrackLevel2Frame(params: RenderFrameParams): void {
   ctx.fillRect(0, horizonY, w, roadHeight);
 
   const horizonTreeSpacing = 44;
-  const horizonScroll = (monotonicForward * 0.08 + totalCurveOffset * 0.35) % horizonTreeSpacing;
+  const horizonScroll = positiveMod(
+    monotonicForward * 0.16 + totalCurveOffset * 0.35,
+    horizonTreeSpacing,
+  );
   const horizonTreeCols = Math.ceil(w / horizonTreeSpacing) + 4;
-  const horizonCycle = Math.floor(monotonicForward * 0.08);
+  const horizonCycle = Math.floor(monotonicForward * 0.16);
   for (let c = -2; c < horizonTreeCols; c++) {
     const tx = c * horizonTreeSpacing - horizonScroll;
     const altOffset = (Math.abs(c + horizonCycle) % 3) * 3.5;
@@ -1190,16 +1187,6 @@ export function renderTestTrackLevel2Frame(params: RenderFrameParams): void {
   ctx.lineTo(w, horizonY);
   ctx.stroke();
 
-  const getRoadCenterAtDepth = (depth: number) => {
-    const t = Math.max(0, Math.min(1, depth));
-    const farFactor = 1 - t;
-    return (
-      w * 0.5 +
-      immediateCurve * Math.pow(farFactor, 1.35) +
-      upcomingCurve * Math.pow(farFactor, 1.85)
-    );
-  };
-
   const getRoadHalfWidthAtDepth = (depth: number) => {
     const t = Math.max(0, Math.min(1, depth));
     const topHalf = w * 0.045;
@@ -1207,9 +1194,21 @@ export function renderTestTrackLevel2Frame(params: RenderFrameParams): void {
     return topHalf + (bottomHalf - topHalf) * Math.pow(t, 1.38);
   };
 
+  const getRoadCenterAtDepth = (depth: number) => {
+    const t = Math.max(0, Math.min(1, depth));
+    const farFactor = 1 - t;
+    const halfW = getRoadHalfWidthAtDepth(t);
+    return (
+      w * 0.5 -
+      carLane * halfW * Math.pow(t, 0.85) +
+      immediateCurve * Math.pow(farFactor, 1.35) +
+      upcomingCurve * Math.pow(farFactor, 1.85)
+    );
+  };
+
   const treeCount = 10;
-  const treePhase = (monotonicForward * 0.0014) % 1;
-  const treeCycleIndex = Math.floor(monotonicForward * 0.0014);
+  const treePhase = positiveMod(monotonicForward * 0.0024, 1);
+  const treeCycleIndex = Math.floor(monotonicForward * 0.0024);
 
   const sideTrees: Array<{
     screenX: number;
@@ -1275,6 +1274,30 @@ export function renderTestTrackLevel2Frame(params: RenderFrameParams): void {
   ctx.fillStyle = '#333b48';
   ctx.fill();
 
+  const stripePhase = positiveMod(monotonicForward * 0.012, 1);
+  const stripeCount = 12;
+  for (let i = -1; i < stripeCount; i++) {
+    const d0 = Math.max(0, Math.min(1, (i + stripePhase) / stripeCount));
+    const d1 = Math.max(0, Math.min(1, (i + 0.5 + stripePhase) / stripeCount));
+    if (d1 <= d0) continue;
+
+    const y0 = horizonY + Math.pow(d0, 1.35) * roadHeight;
+    const y1 = horizonY + Math.pow(d1, 1.35) * roadHeight;
+    const c0 = getRoadCenterAtDepth(d0);
+    const c1 = getRoadCenterAtDepth(d1);
+    const hw0 = getRoadHalfWidthAtDepth(d0);
+    const hw1 = getRoadHalfWidthAtDepth(d1);
+
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+    ctx.beginPath();
+    ctx.moveTo(c0 - hw0, y0);
+    ctx.lineTo(c0 + hw0, y0);
+    ctx.lineTo(c1 + hw1, y1);
+    ctx.lineTo(c1 - hw1, y1);
+    ctx.closePath();
+    ctx.fill();
+  }
+
   ctx.strokeStyle = '#64748b';
   ctx.lineWidth = 4;
   for (const side of [-1, 1]) {
@@ -1289,7 +1312,7 @@ export function renderTestTrackLevel2Frame(params: RenderFrameParams): void {
     ctx.stroke();
   }
 
-  const travelPhase = (monotonicForward * 0.0022) % 1;
+  const travelPhase = positiveMod(monotonicForward * 0.004, 1);
   const markerCount = 6;
   for (let i = 0; i < markerCount; i++) {
     const rawDepth = (i / markerCount + travelPhase) % 1;
@@ -1306,7 +1329,7 @@ export function renderTestTrackLevel2Frame(params: RenderFrameParams): void {
   }
 
   const dashCycle = 30;
-  const dashOffset = -(monotonicForward * 0.09) % dashCycle;
+  const dashOffset = -positiveMod(monotonicForward * 0.28, dashCycle);
   ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
   ctx.lineWidth = 3;
   ctx.setLineDash([16, 14]);
@@ -1344,7 +1367,7 @@ export function renderTestTrackLevel2Frame(params: RenderFrameParams): void {
 
     const roadCenterX = getRoadCenterAtDepth(depth);
     const roadHalfWidth = getRoadHalfWidthAtDepth(depth);
-    const clampedLane = Math.max(-0.74, Math.min(0.74, laneFactor));
+    const clampedLane = Math.max(-0.78, Math.min(0.78, laneFactor));
     const screenX = roadCenterX + clampedLane * roadHalfWidth;
 
     return { screenX, screenY, scale, dist, roadCenterX, roadHalfWidth };
@@ -1374,7 +1397,8 @@ export function renderTestTrackLevel2Frame(params: RenderFrameParams): void {
     const halfWidth = getRoadHalfWidthAtDepth(depth);
 
     const worldLane = lateral / 240;
-    const finalLane = Math.max(-0.72, Math.min(0.72, worldLane + laneFactor));
+    const carVisualLane = carLane * Math.pow(depth, 0.85);
+    const finalLane = Math.max(-0.78, Math.min(0.78, carVisualLane + worldLane + laneFactor));
 
     return {
       screenX: roadCenterX + finalLane * halfWidth,
@@ -1465,15 +1489,13 @@ export function renderTestTrackLevel2Frame(params: RenderFrameParams): void {
 
   if (obstacles.length > 0) {
     const visibleObstacles = obstacles
-      .map((obs, idx) => {
+      .map((obs) => {
         const dx = obs.x - carPhysics.x;
         const dy = obs.y - carPhysics.y;
         const lateralWorld = dx * rx + dy * ry;
-        const rawLane = lateralWorld / 240;
-        const sideSign = Math.abs(rawLane) > 0.12 ? Math.sign(rawLane) : idx % 2 === 0 ? -1 : 1;
-        const sideLane = sideSign * Math.min(0.72, Math.max(0.46, Math.abs(rawLane)));
+        const obsLaneOnRoad = carLane + lateralWorld / 240;
 
-        const proj = projectAlignedOnRoad(obs.x, obs.y, sideLane);
+        const proj = projectAlignedOnRoad(obs.x, obs.y, obsLaneOnRoad);
         return proj ? { obs, proj } : null;
       })
       .filter(
@@ -1517,7 +1539,16 @@ export function renderTestTrackLevel2Frame(params: RenderFrameParams): void {
 
   beforeCockpit?.({ projectAhead });
 
-  drawCockpitAndHood(ctx, w, h, palette, carVisualState, steerDelta);
+  drawCockpitAndHood(
+    ctx,
+    w,
+    h,
+    palette,
+    carVisualState,
+    tracker.smoothSteer,
+    tracker.smoothSpeed,
+    tracker.lastTime,
+  );
 
   drawGpsMiniMap(
     ctx,

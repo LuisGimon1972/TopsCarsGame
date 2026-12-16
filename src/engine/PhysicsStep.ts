@@ -251,19 +251,17 @@ function resolveTrackNodes(trackContext: TrackBoundsContext): Array<{ x: number;
   ];
 }
 
-function constrainCarInsideTrack(
-  car: CarPhysicsState,
-  input: DrivingInput,
-  maxSpeed: number,
-  trackContext: TrackBoundsContext,
-): void {
-  const { roadHalfWidth = 38 } = trackContext;
+function constrainCarInsideTrack(car: CarPhysicsState, trackContext: TrackBoundsContext): void {
+  // Garante espaço lateral compatível com o raio do carro (22px) e escala visual (240px)
+  const effectiveHalfWidth = Math.max(140, trackContext.roadHalfWidth ?? 165);
   const nodes = resolveTrackNodes(trackContext);
   if (nodes.length < 2) return;
 
   let bestDistSq = Infinity;
   let closestX = car.x;
   let closestY = car.y;
+  let segUx = 1;
+  let segUy = 0;
 
   for (let i = 0; i < nodes.length - 1; i++) {
     const a = nodes[i]!;
@@ -284,23 +282,38 @@ function constrainCarInsideTrack(
       bestDistSq = distSq;
       closestX = projX;
       closestY = projY;
+      const segLen = Math.sqrt(lenSq) || 1;
+      segUx = vx / segLen;
+      segUy = vy / segLen;
     }
   }
 
   const distFromCenter = Math.sqrt(bestDistSq);
-  if (distFromCenter > roadHalfWidth && distFromCenter > 0.0001) {
+  if (distFromCenter > effectiveHalfWidth && distFromCenter > 0.0001) {
     const nx = (car.x - closestX) / distFromCenter;
     const ny = (car.y - closestY) / distFromCenter;
 
-    car.x = closestX + nx * roadHalfWidth;
-    car.y = closestY + ny * roadHalfWidth;
+    car.x = closestX + nx * effectiveHalfWidth;
+    car.y = closestY + ny * effectiveHalfWidth;
 
-    const scrapeSpeed = Math.max(car.speed * 0.72, input.accelerate ? maxSpeed * 0.28 : 40);
-    const bfx = Math.cos(car.angle);
-    const bfy = Math.sin(car.angle);
-    car.vx = bfx * scrapeSpeed;
-    car.vy = bfy * scrapeSpeed;
-    car.speed = scrapeSpeed;
+    // Remove apenas a componente que empurra para fora da pista, deslizando suavemente na borda
+    const outwardSpeed = car.vx * nx + car.vy * ny;
+    if (outwardSpeed > 0) {
+      car.vx -= nx * outwardSpeed;
+      car.vy -= ny * outwardSpeed;
+      car.vx *= 0.96;
+      car.vy *= 0.96;
+
+      // Alinha levemente o nariz do carro para o sentido da pista quando avança contra a mureta
+      const headingDotTrack = Math.cos(car.angle) * segUx + Math.sin(car.angle) * segUy;
+      if (headingDotTrack >= 0) {
+        const trackAngle = Math.atan2(segUy, segUx);
+        const angleDiff = normalizeAngle(trackAngle - car.angle);
+        car.angle = normalizeAngle(car.angle + angleDiff * 0.14);
+      }
+    }
+
+    car.speed = Math.hypot(car.vx, car.vy);
   }
 }
 
@@ -330,63 +343,63 @@ export function stepCarPhysics(
     callbacks.onBoostStart?.();
   }
 
-  const fx = Math.cos(car.angle);
-  const fy = Math.sin(car.angle);
-  const rx = -fy;
-  const ry = fx;
+  const preFx = Math.cos(car.angle);
+  const preFy = Math.sin(car.angle);
+  const preForward = car.vx * preFx + car.vy * preFy;
+  const currentSpeed = Math.hypot(car.vx, car.vy);
 
-  let vForward = car.vx * fx + car.vy * fy;
-  let vLateral = car.vx * rx + car.vy * ry;
-
-  const currentSpeed = Math.hypot(vForward, vLateral);
-  const speedFactor = Math.min(1, Math.max(0.35, currentSpeed / 120));
-  const steerDirection = vForward >= -15 ? 1 : -1;
+  const speedFactor = Math.min(1, Math.max(0.45, currentSpeed / 110));
+  const steerDirection = preForward >= -15 ? 1 : -1;
 
   const steerInput = (input.turnRight ? 1 : 0) - (input.turnLeft ? 1 : 0);
   if (steerInput !== 0) {
-    const turnRate = stats.turnSpeed * (0.65 + 0.35 * speedFactor) * steerDirection;
+    const turnRate = stats.turnSpeed * (0.72 + 0.28 * speedFactor) * steerDirection;
     car.angle = normalizeAngle(car.angle + steerInput * turnRate * dt);
   }
 
+  // Projeta a velocidade atual no novo ângulo para gerar aderência e transferência lateral reais
   const nfx = Math.cos(car.angle);
   const nfy = Math.sin(car.angle);
   const nrx = -nfy;
   const nry = nfx;
 
+  let vForward = car.vx * nfx + car.vy * nfy;
+  let vLateral = car.vx * nrx + car.vy * nry;
+
   const boostMultiplier = car.boosting ? 1.38 : 1;
   const effectiveMaxSpeed = stats.maxSpeed * (car.boosting ? 1.26 : 1);
-  const lowSpeedLaunchBonus = vForward >= 0 && vForward < stats.maxSpeed * 0.5 ? 1.15 : 1;
+  const lowSpeedLaunchBonus = vForward >= 0 && vForward < stats.maxSpeed * 0.5 ? 1.2 : 1;
 
   let thrust = 0;
   if (input.accelerate) {
     thrust = stats.acceleration * lowSpeedLaunchBonus * boostMultiplier;
   } else if (input.brake) {
-    thrust = vForward > 20 ? -stats.acceleration * 1.55 : -stats.acceleration * 0.7;
+    thrust = vForward > 20 ? -stats.acceleration * 1.55 : -stats.acceleration * 0.75;
   }
 
   vForward += thrust * dt;
 
-  const lateralDamping = Math.exp(-10 * dt);
+  const lateralDamping = Math.exp(-10.5 * dt);
   vLateral *= lateralDamping;
 
   if (steerInput !== 0 && vForward > 20) {
-    vForward *= Math.pow(0.996, dt * 60);
+    vForward *= Math.pow(0.997, dt * 60);
   }
 
-  const drag = input.brake ? 0.965 : input.accelerate ? 0.994 : 0.978;
+  const drag = input.brake ? 0.968 : input.accelerate ? 0.995 : 0.98;
   vForward *= Math.pow(drag, dt * 60);
 
   if (!input.accelerate && !input.brake && Math.abs(vForward) < 1.5) {
     vForward = 0;
   }
 
-  vForward = Math.max(-effectiveMaxSpeed * 0.4, Math.min(effectiveMaxSpeed, vForward));
+  vForward = Math.max(-effectiveMaxSpeed * 0.42, Math.min(effectiveMaxSpeed, vForward));
 
   car.vx = nfx * vForward + nrx * vLateral;
   car.vy = nfy * vForward + nry * vLateral;
   car.speed = Math.hypot(car.vx, car.vy);
 
-  car.drifting = Math.abs(vLateral) > 85 && car.speed > 150;
+  car.drifting = Math.abs(vLateral) > 65 && car.speed > 140;
   if (car.drifting && !wasDrifting) {
     callbacks.onDriftStart?.();
   }
@@ -395,7 +408,7 @@ export function stepCarPhysics(
   car.y += car.vy * dt;
 
   if (trackContext) {
-    constrainCarInsideTrack(car, input, stats.maxSpeed, trackContext);
+    constrainCarInsideTrack(car, trackContext);
   } else {
     const margin = 42;
     let hitBoundary = false;
@@ -431,7 +444,6 @@ export function stepCarPhysics(
   }
 
   const carRadius = 22;
-  const minPostHitForward = Math.max(stats.maxSpeed * 0.45, 130);
 
   for (const obs of obstacles) {
     if (obs.hitCooldownMs > 0) continue;
@@ -453,7 +465,7 @@ export function stepCarPhysics(
       const curForward = car.vx * nfx + car.vy * nfy;
       const curLateral = car.vx * nrx + car.vy * nry;
 
-      const nextForward = Math.max(curForward * 0.86, minPostHitForward);
+      const nextForward = curForward * 0.72;
       const lateralPush = nx * nrx + ny * nry;
       const nextLateral = curLateral * 0.55 + lateralPush * 75;
 

@@ -11,6 +11,7 @@
         <button
           :ref="setBtnRef('turnLeft')"
           type="button"
+          tabindex="-1"
           data-action="turnLeft"
           aria-label="Virar à esquerda"
           class="control-btn control-btn--lg control-btn--steer"
@@ -24,6 +25,7 @@
         <button
           :ref="setBtnRef('turnRight')"
           type="button"
+          tabindex="-1"
           data-action="turnRight"
           aria-label="Virar à direita"
           class="control-btn control-btn--lg control-btn--steer"
@@ -40,6 +42,7 @@
         <button
           :ref="setBtnRef('boost')"
           type="button"
+          tabindex="-1"
           data-action="boost"
           aria-label="Turbo"
           class="control-btn control-btn--md control-btn--boost"
@@ -53,6 +56,7 @@
         <button
           :ref="setBtnRef('brake')"
           type="button"
+          tabindex="-1"
           data-action="brake"
           aria-label="Freio"
           class="control-btn control-btn--md control-btn--brake"
@@ -66,6 +70,7 @@
         <button
           :ref="setBtnRef('accelerate')"
           type="button"
+          tabindex="-1"
           data-action="accelerate"
           aria-label="Acelerar"
           class="control-btn control-btn--lg control-btn--accel"
@@ -79,7 +84,7 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted } from 'vue';
+import { onBeforeUnmount, onMounted, watch } from 'vue';
 import type { DrivingInput } from '../engine/PhysicsStep';
 
 const props = withDefaults(
@@ -128,7 +133,7 @@ function isActionHeldByPointer(action: keyof DrivingInput): boolean {
   return false;
 }
 
-function syncAction(key: keyof DrivingInput) {
+function syncAction(key: keyof DrivingInput): void {
   const nextVal = isActionHeldByPointer(key) || keySets[key].size > 0;
   if (currentInput[key] === nextVal) return;
 
@@ -137,19 +142,23 @@ function syncAction(key: keyof DrivingInput) {
   emit('input-change', { [key]: nextVal });
 }
 
-function syncAll() {
+function syncAll(): void {
   (Object.keys(currentInput) as (keyof DrivingInput)[]).forEach(syncAction);
 }
 
-function releaseAll() {
-  activePointers.clear();
+function releaseKeyboard(): void {
   (Object.keys(keySets) as (keyof DrivingInput)[]).forEach((key) => {
     keySets[key].clear();
     syncAction(key);
   });
 }
 
-function onBarPointerDown(e: PointerEvent) {
+function releaseAll(): void {
+  activePointers.clear();
+  releaseKeyboard();
+}
+
+function onBarPointerDown(e: PointerEvent): void {
   const target = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('[data-action]');
   const action = target?.dataset.action as keyof DrivingInput | undefined;
   if (!action) return;
@@ -159,7 +168,7 @@ function onBarPointerDown(e: PointerEvent) {
   syncAction(action);
 }
 
-function onBarPointerMove(e: PointerEvent) {
+function onBarPointerMove(e: PointerEvent): void {
   if (!activePointers.has(e.pointerId)) return;
 
   const prevAction = activePointers.get(e.pointerId)!;
@@ -167,14 +176,20 @@ function onBarPointerMove(e: PointerEvent) {
   const btn = elUnderPointer?.closest<HTMLButtonElement>('[data-action]');
   const nextAction = btn?.dataset.action as keyof DrivingInput | undefined;
 
-  if (nextAction && nextAction !== prevAction) {
-    activePointers.set(e.pointerId, nextAction);
+  if (nextAction !== prevAction) {
+    if (nextAction) {
+      activePointers.set(e.pointerId, nextAction);
+    } else {
+      activePointers.delete(e.pointerId);
+    }
     syncAction(prevAction);
-    syncAction(nextAction);
+    if (nextAction) {
+      syncAction(nextAction);
+    }
   }
 }
 
-function onGlobalPointerEnd(e: PointerEvent) {
+function onGlobalPointerEnd(e: PointerEvent): void {
   const action = activePointers.get(e.pointerId);
   if (!action) return;
 
@@ -182,16 +197,16 @@ function onGlobalPointerEnd(e: PointerEvent) {
   syncAction(action);
 }
 
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+}
+
 function resolveActionFromEvent(e: KeyboardEvent): keyof DrivingInput | null {
   const code = e.code || e.key;
 
-  if (
-    code === 'ControlLeft' ||
-    code === 'ControlRight' ||
-    e.key === 'Control' ||
-    code === 'ArrowUp' ||
-    code === 'KeyW'
-  ) {
+  if (code === 'ArrowUp' || code === 'KeyW') {
     return 'accelerate';
   }
 
@@ -215,51 +230,45 @@ function resolveActionFromEvent(e: KeyboardEvent): keyof DrivingInput | null {
 }
 
 function normalizeKeyToken(e: KeyboardEvent): string {
-  if (e.code) return e.code;
-  if (e.key === 'Control') return 'ControlLeft';
-  return e.key;
+  return e.code || e.key;
 }
 
-function handleKeyDown(e: KeyboardEvent) {
-  if (!props.enableKeyboard) return;
+function handleKeyDown(e: KeyboardEvent): void {
+  if (!props.enableKeyboard || isEditableTarget(e.target)) return;
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
 
   const action = resolveActionFromEvent(e);
   if (!action) return;
 
-  if (!e.altKey && !e.metaKey) {
-    e.preventDefault();
-  }
-
+  e.preventDefault();
   if (e.repeat) return;
 
   keySets[action].add(normalizeKeyToken(e));
   syncAction(action);
 }
 
-function handleKeyUp(e: KeyboardEvent) {
-  if (!props.enableKeyboard) return;
-
+function handleKeyUp(e: KeyboardEvent): void {
   const action = resolveActionFromEvent(e);
-  if (action) {
-    keySets[action].delete(normalizeKeyToken(e));
-    syncAction(action);
-  }
+  if (!action) return;
 
-  if (
-    !e.ctrlKey &&
-    (keySets.accelerate.has('ControlLeft') || keySets.accelerate.has('ControlRight'))
-  ) {
-    keySets.accelerate.delete('ControlLeft');
-    keySets.accelerate.delete('ControlRight');
-    syncAction('accelerate');
-  }
+  keySets[action].delete(normalizeKeyToken(e));
+  syncAction(action);
 }
 
-function handleVisibilityChange() {
+function handleVisibilityChange(): void {
   if (document.hidden) {
     releaseAll();
   }
 }
+
+watch(
+  () => props.enableKeyboard,
+  (enabled) => {
+    if (!enabled) {
+      releaseKeyboard();
+    }
+  },
+);
 
 onMounted(() => {
   window.addEventListener('blur', releaseAll);
