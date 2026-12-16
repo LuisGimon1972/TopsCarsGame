@@ -42,6 +42,7 @@
 
       <div class="col-auto row items-center q-gutter-xs">
         <q-btn
+          class="action-btn"
           v-if="status === 'idle'"
           color="amber-8"
           text-color="grey-10"
@@ -120,3 +121,8 @@ const timeProgress = computed(() => {
 
 const isTimeCritical = computed(() => timeProgress.value > 0.8);
 </script>
+<style scoped>
+.action-btn {
+  border-radius: 8px;
+}
+</style>

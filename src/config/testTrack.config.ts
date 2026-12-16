@@ -26,8 +26,8 @@ export const TRACK_OBSTACLE_SPRITES: Record<TrackObstacleType, SpriteCoord> = {
 
 export const TEST_TRACK_CONFIG: TestTrackConfig = {
   id: 'top-gear-qualification-01',
-  title: 'Test Cars Evolution — Nível 1: Circuito de Qualificação',
-  targetTimeMs: 45000, // 45s para concluir a prova
+  title: 'Nível 1: Circuito de Qualificação Diurno',
+  targetTimeMs: 35000, // 35s para concluir a prova
   maxCollisions: 5, // Máximo de 5 colisões antes de reprovar
   collisionPenaltyMs: 1500, // +1.5s de penalidade por batida
   worldWidth: 4800,
@@ -57,7 +57,7 @@ export const TEST_TRACK_CONFIG: TestTrackConfig = {
 
 export const TEST_TRACK_LEVEL_2_CONFIG: TestTrackConfig = {
   id: 'test-cars-evolution-level-02',
-  title: 'Test Cars Evolution — Nível 2: Circuito Técnico Noturno',
+  title: 'Nível 2: Circuito Técnico Vespertino',
   targetTimeMs: 52000,
   maxCollisions: 3,
   collisionPenaltyMs: 2500,

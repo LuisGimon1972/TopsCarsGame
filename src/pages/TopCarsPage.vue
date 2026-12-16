@@ -21,22 +21,6 @@
         </div>
 
         <div class="row items-center q-gutter-sm">
-          <q-btn-toggle
-            v-model="currentLevel"
-            unelevated
-            dense
-            toggle-color="amber-8"
-            color="grey-8"
-            text-color="white"
-            :disable="testTrack.status.value === 'running' || loadingAtlases"
-            :options="[
-              { label: 'Nível 1', value: 1 },
-              { label: 'Nível 2', value: 2 },
-              { label: 'Nível 3', value: 3 },
-            ]"
-            @update:model-value="handleSelectLevel"
-          />
-
           <q-badge
             v-if="stageProgress.bestTimeMs !== null"
             color="amber-9"
@@ -110,6 +94,7 @@
                 @click="handleRestartTest"
               />
               <q-btn
+                class="action-btn"
                 unelevated
                 dense
                 color="positive"
@@ -198,7 +183,7 @@ function getTrackConfigForLevel(lvl: LevelNumber): TestTrackConfig {
     return {
       ...chosen,
       id: chosen.id.includes('level-3') ? chosen.id : `${chosen.id}-level-3`,
-      title: chosen.title.includes('Nível 3') ? chosen.title : `${chosen.title} — Nível 3 (Noite)`,
+      title: chosen.title.includes('Nível 3') ? chosen.title : `Nível 3: Circuito Técnico Noturno`,
     };
   }
 
@@ -470,3 +455,8 @@ onBeforeUnmount(() => {
   soundFX.dispose();
 });
 </script>
+<style scoped>
+.action-btn {
+  border-radius: 10px;
+}
+</style>

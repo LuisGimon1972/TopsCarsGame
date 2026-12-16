@@ -58,6 +58,7 @@
         <q-btn flat color="grey-4" label="Garagem / Carro" @click="emit('back-to-garage')" />
 
         <q-btn
+          v-if="!result.passed"
           color="amber-8"
           text-color="grey-10"
           icon="replay"
@@ -67,6 +68,7 @@
         />
 
         <q-btn
+          class="action-btn"
           v-if="result.unlockedRace || result.passed"
           color="positive"
           text-color="white"
@@ -112,3 +114,8 @@ const failureText = computed(() => {
   return 'A prova não foi concluída dentro dos critérios.';
 });
 </script>
+<style scoped>
+.action-btn {
+  border-radius: 8px;
+}
+</style>

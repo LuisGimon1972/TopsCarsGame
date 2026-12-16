@@ -24,8 +24,8 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 export async function loadGameAtlases(
-  carsSrc = '/images/AtlasCarros.png',
-  trackSrc = '/images/AtlasPistas.png',
+  carsSrc = './images/AtlasCarros.png',
+  trackSrc = './images/AtlasPistas.png',
 ): Promise<LoadedAtlases> {
   const [carsImage, trackImage] = await Promise.all([loadImage(carsSrc), loadImage(trackSrc)]);
 
