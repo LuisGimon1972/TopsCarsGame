@@ -1,12 +1,12 @@
 <template>
   <div
-    class="controls-bar row items-center justify-between q-px-md q-py-sm select-none"
+    class="controls-bar row items-end justify-between q-px-md q-py-sm select-none"
     @contextmenu.prevent
     @pointerdown="onBarPointerDown"
     @pointermove="onBarPointerMove"
   >
     <!-- Direção (Esquerda / Direita) -->
-    <div class="row items-center q-gutter-md">
+    <div class="controls-group row items-end">
       <div class="column items-center">
         <button
           :ref="setBtnRef('turnLeft')"
@@ -16,7 +16,7 @@
           aria-label="Virar à esquerda"
           class="control-btn control-btn--lg control-btn--steer"
         >
-          <q-icon name="arrow_back" size="28px" />
+          <q-icon name="arrow_back" class="control-icon control-icon--lg" />
         </button>
         <span class="control-label">ESQ</span>
       </div>
@@ -30,14 +30,14 @@
           aria-label="Virar à direita"
           class="control-btn control-btn--lg control-btn--steer"
         >
-          <q-icon name="arrow_forward" size="28px" />
+          <q-icon name="arrow_forward" class="control-icon control-icon--lg" />
         </button>
         <span class="control-label">DIR</span>
       </div>
     </div>
 
     <!-- Ações (Turbo, Freio/Ré, Acelerar) -->
-    <div class="row items-end q-gutter-md">
+    <div class="controls-group row items-end">
       <div class="column items-center">
         <button
           :ref="setBtnRef('boost')"
@@ -47,7 +47,7 @@
           aria-label="Turbo"
           class="control-btn control-btn--md control-btn--boost"
         >
-          <q-icon name="bolt" size="24px" />
+          <q-icon name="bolt" class="control-icon control-icon--md" />
         </button>
         <span class="control-label">TURBO</span>
       </div>
@@ -61,7 +61,7 @@
           aria-label="Freio"
           class="control-btn control-btn--md control-btn--brake"
         >
-          <q-icon name="arrow_downward" size="24px" />
+          <q-icon name="arrow_downward" class="control-icon control-icon--md" />
         </button>
         <span class="control-label">FREIO</span>
       </div>
@@ -75,7 +75,7 @@
           aria-label="Acelerar"
           class="control-btn control-btn--lg control-btn--accel"
         >
-          <q-icon name="arrow_upward" size="28px" />
+          <q-icon name="arrow_upward" class="control-icon control-icon--lg" />
         </button>
         <span class="control-label">ACELERAR</span>
       </div>
@@ -293,15 +293,23 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .controls-bar {
+  width: 100%;
+  gap: 12px;
   touch-action: none;
-  background: rgba(15, 23, 42, 0.88);
+  background: rgba(15, 23, 42, 0.9);
   border-top: 1px solid rgba(148, 163, 184, 0.2);
+  padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+}
+
+.controls-group {
+  gap: 14px;
 }
 
 .control-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   border: none;
   border-radius: 50%;
   cursor: pointer;
@@ -323,6 +331,14 @@ onBeforeUnmount(() => {
 .control-btn--md {
   width: 48px;
   height: 48px;
+}
+
+.control-icon--lg {
+  font-size: 28px;
+}
+
+.control-icon--md {
+  font-size: 24px;
 }
 
 .control-btn--steer {
@@ -373,5 +389,136 @@ onBeforeUnmount(() => {
   letter-spacing: 0.06em;
   color: #cbd5e1;
   pointer-events: none;
+  white-space: nowrap;
+}
+
+/* Tablet (600px a 1024px) */
+@media (min-width: 600px) and (max-width: 1024px) {
+  .controls-bar {
+    padding-left: 24px;
+    padding-right: 24px;
+    padding-top: 12px;
+    padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .controls-group {
+    gap: 20px;
+  }
+
+  .control-btn--lg {
+    width: 68px;
+    height: 68px;
+  }
+
+  .control-btn--md {
+    width: 54px;
+    height: 54px;
+  }
+
+  .control-icon--lg {
+    font-size: 30px;
+  }
+
+  .control-icon--md {
+    font-size: 26px;
+  }
+
+  .control-label {
+    font-size: 11px;
+  }
+}
+
+/* Mobile retrato (até 599px) */
+@media (max-width: 599px) {
+  .controls-bar {
+    padding-left: 10px;
+    padding-right: 10px;
+    padding-top: 8px;
+    padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    gap: 8px;
+  }
+
+  .controls-group {
+    gap: 8px;
+  }
+
+  .control-btn--lg {
+    width: 54px;
+    height: 54px;
+  }
+
+  .control-btn--md {
+    width: 42px;
+    height: 42px;
+  }
+
+  .control-icon--lg {
+    font-size: 24px;
+  }
+
+  .control-icon--md {
+    font-size: 20px;
+  }
+
+  .control-label {
+    font-size: 9px;
+    letter-spacing: 0.03em;
+  }
+}
+
+/* Telas muito estreitas (ex.: 320px - 360px) */
+@media (max-width: 360px) {
+  .controls-group {
+    gap: 6px;
+  }
+
+  .control-btn--lg {
+    width: 48px;
+    height: 48px;
+  }
+
+  .control-btn--md {
+    width: 38px;
+    height: 38px;
+  }
+
+  .control-icon--lg {
+    font-size: 22px;
+  }
+
+  .control-icon--md {
+    font-size: 18px;
+  }
+}
+
+/* Mobile em orientação paisagem (telas baixas) */
+@media (max-height: 460px) and (orientation: landscape) {
+  .controls-bar {
+    padding-top: 4px;
+    padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .control-btn--lg {
+    width: 46px;
+    height: 46px;
+  }
+
+  .control-btn--md {
+    width: 38px;
+    height: 38px;
+  }
+
+  .control-icon--lg {
+    font-size: 22px;
+  }
+
+  .control-icon--md {
+    font-size: 18px;
+  }
+
+  .control-label {
+    margin-top: 2px;
+    font-size: 9px;
+  }
 }
 </style>

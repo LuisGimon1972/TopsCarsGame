@@ -1,49 +1,51 @@
 <template>
-  <q-card flat bordered class="bg-grey-10 text-white q-pa-sm">
+  <q-card flat bordered class="hud-card bg-grey-10 text-white">
     <div class="row items-center justify-between q-col-gutter-sm">
-      <div class="col-auto">
-        <div class="row items-center q-gutter-xs">
-          <span class="text-caption text-grey-4">TEMPO DA PROVA</span>
+      <div class="col-12 col-sm-5 col-md-auto">
+        <div class="row items-center q-gutter-xs no-wrap hud-label-row">
+          <span class="hud-label text-grey-4">TEMPO DA PROVA</span>
           <q-badge
             v-if="activeLevel === 3"
             color="indigo-9"
             text-color="light-blue-2"
             label="NÍVEL 3 · NOITE"
+            class="hud-badge"
           />
           <q-badge
             v-else-if="activeLevel === 2"
             color="blue-grey-8"
             text-color="amber-3"
             label="NÍVEL 2"
+            class="hud-badge"
           />
         </div>
-        <div class="text-h6 text-weight-bold text-amber-4">
+        <div class="hud-value text-weight-bold text-amber-4">
           {{ formattedElapsed }}
-          <span class="text-caption text-grey-4">/ {{ formattedTarget }}</span>
+          <span class="hud-target text-grey-4">/ {{ formattedTarget }}</span>
         </div>
       </div>
 
-      <div class="col-auto">
-        <div class="text-caption text-grey-4">COLISÕES</div>
+      <div class="col-6 col-sm-3 col-md-auto">
+        <div class="hud-label text-grey-4">COLISÕES</div>
         <div
-          class="text-h6 text-weight-bold"
+          class="hud-value text-weight-bold"
           :class="collisions >= maxCollisions - 1 ? 'text-negative' : 'text-white'"
         >
           {{ collisions }} / {{ maxCollisions }}
         </div>
       </div>
 
-      <div class="col-auto">
-        <div class="text-caption text-grey-4">CHECKPOINTS</div>
-        <div class="text-h6 text-weight-bold text-light-blue-3">
+      <div class="col-6 col-sm-4 col-md-auto">
+        <div class="hud-label text-grey-4">CHECKPOINTS</div>
+        <div class="hud-value text-weight-bold text-light-blue-3">
           {{ checkpointsCompleted }} / {{ checkpointsTotal }}
         </div>
       </div>
 
-      <div class="col-auto row items-center q-gutter-xs">
+      <div class="col-12 col-md-auto hud-actions">
         <q-btn
-          class="action-btn"
           v-if="status === 'idle'"
+          class="action-btn"
           color="amber-8"
           text-color="grey-10"
           icon="play_arrow"
@@ -66,6 +68,7 @@
         <q-btn
           flat
           round
+          class="mute-btn"
           color="grey-3"
           :icon="muted ? 'volume_off' : 'volume_up'"
           @click="emit('toggleMute')"
@@ -76,7 +79,7 @@
     </div>
 
     <q-linear-progress
-      class="q-mt-sm"
+      class="hud-progress"
       rounded
       size="8px"
       :value="timeProgress"
@@ -165,7 +168,92 @@ const isTimeCritical = computed(() => timeProgress.value > 0.8);
 </script>
 
 <style scoped>
+.hud-card {
+  padding: 10px 12px;
+}
+
+.hud-label-row {
+  flex-wrap: wrap;
+}
+
+.hud-label {
+  font-size: 0.75rem;
+  line-height: 1.2;
+  letter-spacing: 0.03em;
+}
+
+.hud-badge {
+  font-size: 0.65rem;
+}
+
+.hud-value {
+  font-size: clamp(1rem, 2.2vw, 1.25rem);
+  line-height: 1.3;
+}
+
+.hud-target {
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.hud-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .action-btn {
   border-radius: 8px;
+}
+
+.mute-btn {
+  flex-shrink: 0;
+}
+
+.hud-progress {
+  margin-top: 10px;
+}
+
+@media (max-width: 1023.98px) {
+  .hud-actions .action-btn {
+    flex: 1;
+    min-height: 38px;
+  }
+}
+
+@media (max-width: 599.98px) {
+  .hud-card {
+    padding: 8px 10px;
+  }
+
+  .hud-label {
+    font-size: 0.68rem;
+  }
+
+  .hud-progress {
+    margin-top: 8px;
+  }
+}
+
+@media (max-height: 540px) and (orientation: landscape) {
+  .hud-card {
+    padding: 6px 10px;
+  }
+
+  .hud-label {
+    font-size: 0.65rem;
+  }
+
+  .hud-value {
+    font-size: 0.95rem;
+  }
+
+  .hud-actions .action-btn {
+    min-height: 32px;
+  }
+
+  .hud-progress {
+    margin-top: 6px;
+  }
 }
 </style>

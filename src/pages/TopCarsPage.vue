@@ -1,12 +1,12 @@
 <template>
-  <q-page class="bg-grey-9 text-white q-pa-md">
-    <div class="q-mx-auto" style="max-width: 1120px">
-      <div class="row items-center justify-between q-mb-md q-gutter-sm">
-        <div>
-          <div class="text-h5 text-weight-bold text-amber-4">
+  <q-page class="track-page bg-grey-9 text-white">
+    <div class="track-container q-mx-auto">
+      <div class="row items-start justify-between q-col-gutter-sm section-gap">
+        <div class="col-12 col-sm">
+          <div class="track-title text-weight-bold text-amber-4">
             Test Cars Evolution — {{ activeTrackConfig.title }}
           </div>
-          <div class="text-caption text-grey-4">
+          <div class="track-subtitle text-grey-4">
             Nível {{ currentLevel }} (Teste Driver):
             <template v-if="currentLevel === 3">
               ambiente noturno com faróis: bata 10 checkpoints e cruze a chegada dentro de
@@ -20,19 +20,17 @@
           </div>
         </div>
 
-        <div class="row items-center q-gutter-sm">
-          <q-badge
-            v-if="stageProgress.bestTimeMs !== null"
-            color="amber-9"
-            text-color="amber-2"
-            class="q-pa-sm"
-          >
+        <div
+          v-if="stageProgress.bestTimeMs !== null"
+          class="col-12 col-sm-auto row items-center record-badge-col"
+        >
+          <q-badge color="amber-9" text-color="amber-2" class="record-badge">
             Recorde: {{ (stageProgress.bestTimeMs / 1000).toFixed(1) }}s
           </q-badge>
         </div>
       </div>
 
-      <div class="q-mb-md">
+      <div class="section-gap">
         <CarSelectorBar
           :selected-car-id="selectedCarId"
           :disabled="testTrack.status.value === 'running'"
@@ -40,7 +38,7 @@
         />
       </div>
 
-      <div class="q-mb-md">
+      <div class="section-gap">
         <TestTrackHud
           :level="currentLevel"
           :status="testTrack.status.value"
@@ -59,20 +57,18 @@
         />
       </div>
 
-      <!-- Banner de resultado do Nível 3 logo abaixo do TestTrackHud -->
       <transition name="q-transition--fade">
         <q-banner
           v-if="isLevel3Victory"
           rounded
-          class="bg-dark q-mb-md q-pa-sm"
-          style="border: 1px solid rgba(74, 222, 128, 0.5)"
+          class="bg-dark section-gap result-banner result-banner--victory"
         >
           <template #avatar>
-            <q-icon name="emoji_events" color="amber-4" size="30px" />
+            <q-icon name="emoji_events" color="amber-4" class="banner-icon" />
           </template>
 
-          <div class="row items-center justify-between q-gutter-sm">
-            <div>
+          <div class="row items-center justify-between q-col-gutter-sm">
+            <div class="col-12">
               <div class="text-subtitle2 text-weight-bold text-positive">
                 Nível 3 Concluído — Celebração de Vitória!
               </div>
@@ -96,15 +92,14 @@
         <q-banner
           v-else-if="isLevel3Failed"
           rounded
-          class="bg-dark q-mb-md q-pa-sm"
-          style="border: 1px solid rgba(248, 113, 113, 0.5)"
+          class="bg-dark section-gap result-banner result-banner--failed"
         >
           <template #avatar>
-            <q-icon name="warning_amber" color="red-4" size="28px" />
+            <q-icon name="warning_amber" color="red-4" class="banner-icon" />
           </template>
 
-          <div class="row items-center justify-between q-gutter-sm">
-            <div>
+          <div class="row items-center justify-between q-col-gutter-sm">
+            <div class="col-12 col-sm">
               <div class="text-subtitle2 text-weight-bold text-negative">
                 Nível 3 não concluído — Tente novamente!
               </div>
@@ -123,37 +118,36 @@
               </div>
             </div>
 
-            <q-btn
-              dense
-              color="amber-5"
-              text-color="dark"
-              label="Tentar Novamente"
-              class="action-btn q-px-sm"
-              @click="handleRestartTest"
-            />
+            <div class="col-12 col-sm-auto">
+              <q-btn
+                dense
+                color="amber-5"
+                text-color="dark"
+                label="Tentar Novamente"
+                class="action-btn retry-btn q-px-sm"
+                @click="handleRestartTest"
+              />
+            </div>
           </div>
         </q-banner>
       </transition>
 
-      <q-card flat bordered class="bg-black overflow-hidden">
+      <q-card flat bordered class="stage-card bg-black overflow-hidden">
         <q-banner v-if="loadError" class="bg-negative text-white">
           {{ loadError }}
         </q-banner>
 
-        <div v-else class="relative-position flex flex-center">
-          <canvas
-            ref="canvasRef"
-            width="960"
-            height="540"
-            style="width: 100%; max-width: 960px; height: auto; display: block; touch-action: none"
-          />
+        <div v-else class="canvas-wrapper relative-position flex flex-center">
+          <canvas ref="canvasRef" width="960" height="540" class="track-canvas" />
 
           <q-inner-loading :showing="loadingAtlases">
             <q-spinner-gears size="48px" color="amber-5" />
           </q-inner-loading>
         </div>
 
-        <TouchControls @input-change="handleTouchInput" />
+        <div class="touch-controls-wrapper">
+          <TouchControls @input-change="handleTouchInput" />
+        </div>
       </q-card>
 
       <TestTrackResultModal
@@ -440,7 +434,6 @@ function openResultIfFinished(): void {
     resetDrivingInput();
     soundFX.stopEngineSound();
 
-    // No Nível 3 o modal nunca é aberto; vitória dispara apenas efeitos visuais e sonoros
     if (currentLevel.value === 3) {
       resultModalOpen.value = false;
       if (testTrack.status.value === 'passed' && !level3CelebrationTriggered) {
@@ -523,7 +516,143 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.track-page {
+  padding: 16px;
+  overflow-x: hidden;
+}
+
+.track-container {
+  width: 100%;
+  max-width: 1120px;
+}
+
+.section-gap {
+  margin-bottom: 16px;
+}
+
+.track-title {
+  font-size: clamp(1.1rem, 2.5vw, 1.5rem);
+  line-height: 1.25;
+  word-break: break-word;
+}
+
+.track-subtitle {
+  font-size: clamp(0.75rem, 1.6vw, 0.85rem);
+  line-height: 1.4;
+  margin-top: 4px;
+}
+
+.record-badge {
+  padding: 6px 10px;
+  font-size: 0.8rem;
+}
+
+.result-banner {
+  padding: 10px 12px;
+}
+
+.result-banner--victory {
+  border: 1px solid rgba(74, 222, 128, 0.5);
+}
+
+.result-banner--failed {
+  border: 1px solid rgba(248, 113, 113, 0.5);
+}
+
+.banner-icon {
+  font-size: 28px;
+}
+
 .action-btn {
   border-radius: 10px;
+}
+
+.stage-card {
+  border-radius: 12px;
+}
+
+.canvas-wrapper {
+  width: 100%;
+  background: #000;
+}
+
+.track-canvas {
+  width: 100%;
+  max-width: 960px;
+  aspect-ratio: 16 / 9;
+  height: auto;
+  display: block;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.touch-controls-wrapper {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media (max-width: 1023.98px) {
+  .track-page {
+    padding: 12px;
+  }
+
+  .section-gap {
+    margin-bottom: 12px;
+  }
+}
+
+@media (max-width: 599.98px) {
+  .track-page {
+    padding: 8px;
+  }
+
+  .section-gap {
+    margin-bottom: 10px;
+  }
+
+  .record-badge-col {
+    justify-content: flex-start;
+  }
+
+  .record-badge {
+    padding: 4px 8px;
+    font-size: 0.75rem;
+  }
+
+  .result-banner {
+    padding: 8px 10px;
+  }
+
+  .banner-icon {
+    font-size: 24px;
+  }
+
+  .retry-btn {
+    width: 100%;
+  }
+
+  .stage-card {
+    border-radius: 8px;
+  }
+}
+
+@media (max-height: 540px) and (orientation: landscape) {
+  .track-page {
+    padding: 6px 10px;
+  }
+
+  .section-gap {
+    margin-bottom: 6px;
+  }
+
+  .track-canvas {
+    width: auto;
+    max-width: 100%;
+    max-height: 58dvh;
+  }
 }
 </style>
