@@ -1,3 +1,5 @@
+//publicPath: '/TestCarsWeb/' e viteConf.base = '/TestCarsWeb/'
+
 // Configuration for your app
 // https://v2.quasar.dev/quasar-cli-vite/quasar-config-file
 
@@ -50,7 +52,8 @@ export default defineConfig((/* ctx */) => {
 
       // rebuildCache: true, // rebuilds Vite/linter/etc cache on startup
 
-      publicPath: './',
+      publicPath: '/TestCarsWeb/',
+      //publicPath: './',
       //publicPath: '/solitaire-game-web',
       // analyze: true,
       // env: {},
@@ -61,7 +64,8 @@ export default defineConfig((/* ctx */) => {
       // distDir
 
       extendViteConf(viteConf) {
-        viteConf.base = './';
+        viteConf.base = '/TestCarsWeb/';
+        // viteConf.base = './';
       },
       //viteVuePluginOptions: {},
 
