@@ -206,25 +206,11 @@ function isEditableTarget(target: EventTarget | null): boolean {
 function resolveActionFromEvent(e: KeyboardEvent): keyof DrivingInput | null {
   const code = e.code || e.key;
 
-  if (code === 'ArrowUp' || code === 'KeyW') {
-    return 'accelerate';
-  }
-
-  if (code === 'ArrowDown' || code === 'KeyS') {
-    return 'brake';
-  }
-
-  if (code === 'ArrowLeft' || code === 'KeyA') {
-    return 'turnLeft';
-  }
-
-  if (code === 'ArrowRight' || code === 'KeyD') {
-    return 'turnRight';
-  }
-
-  if (code === 'ShiftLeft' || code === 'ShiftRight' || code === 'Space') {
-    return 'boost';
-  }
+  if (code === 'ArrowUp' || code === 'KeyW') return 'accelerate';
+  if (code === 'ArrowDown' || code === 'KeyS') return 'brake';
+  if (code === 'ArrowLeft' || code === 'KeyA') return 'turnLeft';
+  if (code === 'ArrowRight' || code === 'KeyD') return 'turnRight';
+  if (code === 'ShiftLeft' || code === 'ShiftRight' || code === 'Space') return 'boost';
 
   return null;
 }
@@ -298,7 +284,7 @@ onBeforeUnmount(() => {
   touch-action: none;
   background: rgba(15, 23, 42, 0.9);
   border-top: 1px solid rgba(148, 163, 184, 0.2);
-  padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
 }
 
 .controls-group {
@@ -324,13 +310,13 @@ onBeforeUnmount(() => {
 }
 
 .control-btn--lg {
-  width: 60px;
-  height: 60px;
+  width: 58px;
+  height: 58px;
 }
 
 .control-btn--md {
-  width: 48px;
-  height: 48px;
+  width: 46px;
+  height: 46px;
 }
 
 .control-icon--lg {
@@ -338,7 +324,7 @@ onBeforeUnmount(() => {
 }
 
 .control-icon--md {
-  font-size: 24px;
+  font-size: 22px;
 }
 
 .control-btn--steer {
@@ -383,7 +369,7 @@ onBeforeUnmount(() => {
 }
 
 .control-label {
-  margin-top: 4px;
+  margin-top: 3px;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -392,49 +378,9 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
-/* Tablet (600px to 1024px) */
-@media (min-width: 600px) and (max-width: 1024px) {
-  .controls-bar {
-    padding-left: 24px;
-    padding-right: 24px;
-    padding-top: 12px;
-    padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
-  }
-
-  .controls-group {
-    gap: 20px;
-  }
-
-  .control-btn--lg {
-    width: 68px;
-    height: 68px;
-  }
-
-  .control-btn--md {
-    width: 54px;
-    height: 54px;
-  }
-
-  .control-icon--lg {
-    font-size: 30px;
-  }
-
-  .control-icon--md {
-    font-size: 26px;
-  }
-
-  .control-label {
-    font-size: 11px;
-  }
-}
-
-/* Mobile portrait (up to 599px) */
 @media (max-width: 599px) {
   .controls-bar {
-    padding-left: 10px;
-    padding-right: 10px;
-    padding-top: 8px;
-    padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px));
     gap: 8px;
   }
 
@@ -443,43 +389,13 @@ onBeforeUnmount(() => {
   }
 
   .control-btn--lg {
-    width: 54px;
-    height: 54px;
+    width: 50px;
+    height: 50px;
   }
 
   .control-btn--md {
-    width: 42px;
-    height: 42px;
-  }
-
-  .control-icon--lg {
-    font-size: 24px;
-  }
-
-  .control-icon--md {
-    font-size: 20px;
-  }
-
-  .control-label {
-    font-size: 9px;
-    letter-spacing: 0.03em;
-  }
-}
-
-/* Very narrow screens (e.g. 320px - 360px) */
-@media (max-width: 360px) {
-  .controls-group {
-    gap: 6px;
-  }
-
-  .control-btn--lg {
-    width: 48px;
-    height: 48px;
-  }
-
-  .control-btn--md {
-    width: 38px;
-    height: 38px;
+    width: 40px;
+    height: 40px;
   }
 
   .control-icon--lg {
@@ -487,38 +403,44 @@ onBeforeUnmount(() => {
   }
 
   .control-icon--md {
-    font-size: 18px;
+    font-size: 19px;
+  }
+
+  .control-label {
+    font-size: 9px;
   }
 }
 
-/* Mobile landscape (short viewports) */
-@media (max-height: 460px) and (orientation: landscape) {
+@media (max-height: 400px) {
   .controls-bar {
-    padding-top: 4px;
-    padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+    padding: 3px 8px calc(4px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .controls-group {
+    gap: 8px;
   }
 
   .control-btn--lg {
-    width: 46px;
-    height: 46px;
+    width: 40px;
+    height: 40px;
   }
 
   .control-btn--md {
-    width: 38px;
-    height: 38px;
+    width: 32px;
+    height: 32px;
   }
 
   .control-icon--lg {
-    font-size: 22px;
+    font-size: 19px;
   }
 
   .control-icon--md {
-    font-size: 18px;
+    font-size: 16px;
   }
 
   .control-label {
-    margin-top: 2px;
-    font-size: 9px;
+    margin-top: 1px;
+    font-size: 8px;
   }
 }
 </style>

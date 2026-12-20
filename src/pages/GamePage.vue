@@ -1,7 +1,5 @@
 <template>
-  <q-page class="flex flex-center bg-grey-10">
-    <TopCars />
-  </q-page>
+  <TopCars />
 </template>
 
 <script setup lang="ts">

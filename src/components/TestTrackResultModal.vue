@@ -103,7 +103,7 @@ const emit = defineEmits<{
 
 const showNextLevelButton = computed(() => {
   if (!props.result || props.isFinalLevel) return false;
-  return Boolean(props.result.unlockedRace || props.result.passed);
+  return props.result.passed || props.result.unlockedRace;
 });
 
 const formattedTime = computed(() => {
@@ -232,24 +232,32 @@ function onGoToRace(): void {
   }
 
   .modal-header {
-    padding: 10px 14px;
+    padding: 8px 14px;
   }
 
   .modal-body {
-    padding: 10px 14px;
+    padding: 8px 14px;
   }
 
   .result-list {
-    margin-top: 8px;
+    margin-top: 6px;
   }
 
   .result-item {
-    min-height: 34px;
+    min-height: 32px;
     padding: 4px 12px;
   }
 
   .modal-actions {
     padding: 8px 14px;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+  }
+
+  .modal-btn {
+    width: auto;
+    min-height: 34px;
   }
 }
 </style>

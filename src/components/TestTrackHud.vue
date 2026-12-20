@@ -1,21 +1,21 @@
 <template>
   <q-card flat bordered class="hud-card bg-grey-10 text-white">
-    <div class="row items-center justify-between q-col-gutter-sm">
-      <div class="col-12 col-sm-5 col-md-auto">
+    <div class="hud-row">
+      <div class="hud-metric hud-metric--time">
         <div class="row items-center q-gutter-xs no-wrap hud-label-row">
           <span class="hud-label text-grey-4">TEST TIME</span>
           <q-badge
             v-if="activeLevel === 3"
             color="indigo-9"
             text-color="light-blue-2"
-            label="LEVEL 3 · NIGHT"
+            label="L3 · NIGHT"
             class="hud-badge"
           />
           <q-badge
             v-else-if="activeLevel === 2"
             color="blue-grey-8"
             text-color="amber-3"
-            label="LEVEL 2"
+            label="L2"
             class="hud-badge"
           />
         </div>
@@ -25,7 +25,7 @@
         </div>
       </div>
 
-      <div class="col-6 col-sm-3 col-md-auto">
+      <div class="hud-metric">
         <div class="hud-label text-grey-4">COLLISIONS</div>
         <div
           class="hud-value text-weight-bold"
@@ -35,16 +35,17 @@
         </div>
       </div>
 
-      <div class="col-6 col-sm-4 col-md-auto">
+      <div class="hud-metric">
         <div class="hud-label text-grey-4">CHECKPOINTS</div>
         <div class="hud-value text-weight-bold text-light-blue-3">
           {{ checkpointsCompleted }} / {{ checkpointsTotal }}
         </div>
       </div>
 
-      <div class="col-12 col-md-auto hud-actions">
+      <div class="hud-actions">
         <q-btn
           v-if="status === 'idle'"
+          dense
           class="action-btn"
           color="amber-8"
           text-color="grey-10"
@@ -56,6 +57,7 @@
 
         <q-btn
           v-else
+          dense
           class="action-btn"
           :color="hasVictory ? 'positive' : 'grey-8'"
           text-color="white"
@@ -68,6 +70,7 @@
         <q-btn
           flat
           round
+          dense
           class="mute-btn"
           color="grey-3"
           :icon="muted ? 'volume_off' : 'volume_up'"
@@ -81,7 +84,7 @@
     <q-linear-progress
       class="hud-progress"
       rounded
-      size="8px"
+      size="6px"
       :value="timeProgress"
       :color="isTimeCritical ? 'negative' : 'amber-6'"
       track-color="grey-8"
@@ -116,7 +119,6 @@ const emit = defineEmits<{
   start: [];
   restart: [];
   restartFromLevel1: [];
-  restartFullGame: [];
   toggleMute: [];
 }>();
 
@@ -147,7 +149,6 @@ function handleRestartClick(): void {
 
   try {
     if (hasVictory.value) {
-      emit('restartFullGame');
       emit('restartFromLevel1');
       return;
     }
@@ -169,26 +170,41 @@ const isTimeCritical = computed(() => timeProgress.value > 0.8);
 
 <style scoped>
 .hud-card {
-  padding: 10px 12px;
+  padding: 8px 12px;
+}
+
+.hud-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+
+.hud-metric {
+  min-width: 0;
 }
 
 .hud-label-row {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 
 .hud-label {
-  font-size: 0.75rem;
-  line-height: 1.2;
+  font-size: 0.7rem;
+  line-height: 1.15;
   letter-spacing: 0.03em;
+  white-space: nowrap;
 }
 
 .hud-badge {
-  font-size: 0.65rem;
+  font-size: 0.62rem;
+  padding: 1px 5px;
 }
 
 .hud-value {
-  font-size: clamp(1rem, 2.2vw, 1.25rem);
-  line-height: 1.3;
+  font-size: clamp(0.95rem, 2vw, 1.2rem);
+  line-height: 1.25;
+  white-space: nowrap;
 }
 
 .hud-target {
@@ -199,11 +215,14 @@ const isTimeCritical = computed(() => timeProgress.value > 0.8);
 .hud-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  margin-left: auto;
 }
 
 .action-btn {
   border-radius: 8px;
+  padding: 4px 12px;
+  white-space: nowrap;
 }
 
 .mute-btn {
@@ -211,49 +230,44 @@ const isTimeCritical = computed(() => timeProgress.value > 0.8);
 }
 
 .hud-progress {
-  margin-top: 10px;
+  margin-top: 6px;
 }
 
-@media (max-width: 1023.98px) {
-  .hud-actions .action-btn {
-    flex: 1;
-    min-height: 38px;
-  }
-}
-
-@media (max-width: 599.98px) {
+@media (max-height: 440px) {
   .hud-card {
-    padding: 8px 10px;
+    padding: 4px 8px;
+  }
+
+  .hud-row {
+    flex-wrap: nowrap;
+    gap: 4px 10px;
   }
 
   .hud-label {
-    font-size: 0.68rem;
+    font-size: 0.6rem;
   }
 
-  .hud-progress {
-    margin-top: 8px;
-  }
-}
-
-@media (max-height: 540px) and (orientation: landscape) {
-  .hud-card {
-    padding: 6px 10px;
-  }
-
-  .hud-label {
-    font-size: 0.65rem;
+  .hud-badge {
+    display: none;
   }
 
   .hud-value {
-    font-size: 0.95rem;
+    font-size: 0.85rem;
+    line-height: 1.15;
   }
 
-  .hud-actions .action-btn {
-    min-height: 32px;
+  .hud-target {
+    display: none;
+  }
+
+  .action-btn {
+    min-height: 28px;
+    padding: 2px 10px;
+    font-size: 0.78rem;
   }
 
   .hud-progress {
-    margin-top: 6px;
+    margin-top: 4px;
   }
 }
 </style>

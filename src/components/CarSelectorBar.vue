@@ -1,19 +1,23 @@
 <template>
-  <div class="row q-col-gutter-sm">
-    <div v-for="car in CAR_LIST" :key="car.id" class="col-12 col-sm-6 col-md-3">
+  <div class="car-selector-grid row q-col-gutter-xs">
+    <div v-for="car in CAR_LIST" :key="car.id" class="col-6 col-md-3">
       <q-card
         flat
         bordered
-        class="cursor-pointer full-height transition-generic"
-        :class="selectedCarId === car.id ? 'bg-amber-10 text-grey-10' : 'bg-dark text-white'"
+        class="cursor-pointer full-height transition-generic car-card"
+        :class="[
+          selectedCarId === car.id ? 'bg-amber-10 text-grey-10' : 'bg-dark text-white',
+          { 'car-card--disabled': disabled },
+        ]"
         @click="!disabled && emit('select', car.id)"
       >
-        <q-card-section class="q-pa-sm">
-          <div class="row items-center justify-between q-mb-xs">
-            <div class="text-subtitle2 text-weight-bold">
+        <q-card-section class="q-pa-xs car-card__body">
+          <div class="row items-center justify-between q-mb-xs car-card__header">
+            <div class="text-subtitle2 text-weight-bold ellipsis car-card__name">
               {{ car.name }}
             </div>
             <q-badge
+              class="car-card__row-badge"
               :color="selectedCarId === car.id ? 'grey-10' : 'amber-8'"
               :text-color="selectedCarId === car.id ? 'amber-4' : 'grey-10'"
             >
@@ -21,15 +25,15 @@
             </q-badge>
           </div>
 
-          <div class="text-caption q-mb-sm" style="opacity: 0.85">
+          <div class="text-caption q-mb-xs car-card__tagline" style="opacity: 0.85">
             {{ car.tagline }}
           </div>
 
-          <div class="row q-col-gutter-xs text-caption">
+          <div class="row q-col-gutter-xs text-caption car-card__stats">
             <div class="col-6">Spd: {{ car.stats.maxSpeed }}</div>
             <div class="col-6">Grip: {{ Math.round(car.stats.grip * 100) }}%</div>
             <div class="col-6">Turn: {{ car.stats.turnSpeed.toFixed(1) }}</div>
-            <div class="col-6">Durability: {{ car.stats.durability }}</div>
+            <div class="col-6">Dur: {{ car.stats.durability }}</div>
           </div>
         </q-card-section>
       </q-card>
@@ -50,3 +54,36 @@ const emit = defineEmits<{
   select: [carId: CarId];
 }>();
 </script>
+
+<style scoped>
+.car-card--disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+@media (max-height: 460px) {
+  .car-selector-grid {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .car-selector-grid > div {
+    flex: 0 0 25%;
+    max-width: 25%;
+  }
+
+  .car-card__tagline,
+  .car-card__row-badge,
+  .car-card__stats {
+    display: none;
+  }
+
+  .car-card__header {
+    margin-bottom: 0;
+  }
+
+  .car-card__name {
+    font-size: 0.72rem;
+  }
+}
+</style>

@@ -1,27 +1,34 @@
 <template>
-  <div class="fullscreen bg-blue text-white text-center q-pa-md flex flex-center">
+  <div class="fullscreen bg-grey-10 text-white text-center q-pa-md flex flex-center">
     <div>
-      <div style="font-size: 30vh">404</div>
+      <div class="error-code text-weight-bold text-amber-4">404</div>
 
-      <div class="text-h2" style="opacity: 0.4">Oops. Nothing here...</div>
+      <div class="text-h5 text-grey-3 q-mt-sm">Track not found.</div>
 
       <q-btn
-        class="q-mt-xl"
-        color="white"
-        text-color="blue"
+        class="q-mt-lg"
+        color="amber-8"
+        text-color="grey-10"
         unelevated
         to="/"
-        label="Go Home"
+        label="Back to Test Track"
+        icon="sports_score"
         no-caps
       />
     </div>
   </div>
 </template>
 
-<script lang="ts">
-import { defineComponent } from 'vue';
-
-export default defineComponent({
+<script setup lang="ts">
+defineOptions({
   name: 'ErrorNotFound',
 });
 </script>
+
+<style scoped>
+.error-code {
+  font-size: clamp(4rem, 22vh, 10rem);
+  line-height: 1;
+  opacity: 0.85;
+}
+</style>

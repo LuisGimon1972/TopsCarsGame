@@ -332,24 +332,15 @@ function mountTrackLoop(): void {
       openResultIfFinished();
     },
     onCheckpointPass: (x, y) => {
-      const prevCompleted = testTrack.checkpointsCompleted.value;
       testTrack.checkCheckpointProgress(x, y);
-      if (testTrack.checkpointsCompleted.value > prevCompleted) {
-        soundFX.playCheckpoint();
-      }
     },
     onExtendedCheckpointCount: (passedCount) => {
       if (currentLevel.value === 2 || currentLevel.value === 3) {
-        const prevCompleted = testTrack.checkpointsCompleted.value;
         testTrack.setExtendedCheckpointProgress(passedCount);
-        if (passedCount > prevCompleted) {
-          soundFX.playCheckpoint();
-        }
       }
     },
     onCollision: (obstacleId) => {
       testTrack.registerCollision(obstacleId, selectedCarId.value);
-      soundFX.playCollision();
       openResultIfFinished();
     },
     onCheckFinish: (x, y) => {
@@ -519,38 +510,49 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .track-page {
-  padding: 16px;
-  overflow-x: hidden;
+  height: 100%;
+  max-height: 100dvh;
+  padding: 12px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 .track-container {
   width: 100%;
   max-width: 1120px;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .section-gap {
-  margin-bottom: 16px;
+  margin-bottom: 0;
+  flex-shrink: 0;
 }
 
 .track-title {
-  font-size: clamp(1.1rem, 2.5vw, 1.5rem);
-  line-height: 1.25;
+  font-size: clamp(0.95rem, 2.2vw, 1.4rem);
+  line-height: 1.2;
   word-break: break-word;
 }
 
 .track-subtitle {
-  font-size: clamp(0.75rem, 1.6vw, 0.85rem);
-  line-height: 1.4;
-  margin-top: 4px;
+  font-size: clamp(0.7rem, 1.5vw, 0.85rem);
+  line-height: 1.3;
+  margin-top: 2px;
 }
 
 .record-badge {
-  padding: 6px 10px;
-  font-size: 0.8rem;
+  padding: 4px 8px;
+  font-size: 0.78rem;
 }
 
 .result-banner {
-  padding: 10px 12px;
+  padding: 6px 10px;
+  flex-shrink: 0;
 }
 
 .result-banner--victory {
@@ -562,7 +564,7 @@ onBeforeUnmount(() => {
 }
 
 .banner-icon {
-  font-size: 28px;
+  font-size: 24px;
 }
 
 .action-btn {
@@ -570,91 +572,76 @@ onBeforeUnmount(() => {
 }
 
 .stage-card {
-  border-radius: 12px;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
 }
 
 .canvas-wrapper {
+  flex: 1;
+  min-height: 0;
   width: 100%;
   background: #000;
+  overflow: hidden;
 }
 
 .track-canvas {
-  width: 100%;
-  max-width: 960px;
-  aspect-ratio: 16 / 9;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
   height: auto;
+  aspect-ratio: 16 / 9;
   display: block;
+  object-fit: contain;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
 }
 
 .touch-controls-wrapper {
+  flex-shrink: 0;
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
-  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-@media (max-width: 1023.98px) {
+@media (max-height: 460px) {
   .track-page {
-    padding: 12px;
+    padding: 4px 6px;
   }
 
-  .section-gap {
-    margin-bottom: 12px;
+  .track-container {
+    gap: 4px;
+  }
+
+  .track-subtitle,
+  .record-badge-col {
+    display: none;
+  }
+
+  .track-title {
+    font-size: 0.9rem;
+  }
+
+  .stage-card {
+    border-radius: 6px;
   }
 }
 
 @media (max-width: 599.98px) {
   .track-page {
-    padding: 8px;
+    padding: 6px;
   }
 
-  .section-gap {
-    margin-bottom: 10px;
-  }
-
-  .record-badge-col {
-    justify-content: flex-start;
-  }
-
-  .record-badge {
-    padding: 4px 8px;
-    font-size: 0.75rem;
-  }
-
-  .result-banner {
-    padding: 8px 10px;
-  }
-
-  .banner-icon {
-    font-size: 24px;
+  .track-container {
+    gap: 6px;
   }
 
   .retry-btn {
     width: 100%;
-  }
-
-  .stage-card {
-    border-radius: 8px;
-  }
-}
-
-@media (max-height: 540px) and (orientation: landscape) {
-  .track-page {
-    padding: 6px 10px;
-  }
-
-  .section-gap {
-    margin-bottom: 6px;
-  }
-
-  .track-canvas {
-    width: auto;
-    max-width: 100%;
-    max-height: 58dvh;
   }
 }
 </style>

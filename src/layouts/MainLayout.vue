@@ -1,25 +1,42 @@
 <template>
-  <q-layout view="lHh Lpr lFf">
-    <q-header elevated class="bg-primary text-white">
+  <q-layout view="lHh Lpr lFf" class="game-layout">
+    <q-header v-if="!isCompactIframe" elevated class="bg-primary text-white">
       <q-toolbar>
-        <q-toolbar-title>Tops Cars Game</q-toolbar-title>
+        <q-toolbar-title>Test Cars Evolution</q-toolbar-title>
         <div>Dev. Luis Manuel Gimón</div>
       </q-toolbar>
     </q-header>
 
-    <q-page-container class="soccer-page-container">
+    <q-page-container class="game-page-container">
       <router-view />
     </q-page-container>
   </q-layout>
 </template>
 
 <script setup lang="ts">
-// Clean layout without a side drawer
+import { onBeforeUnmount, onMounted, ref } from 'vue';
+
+const isCompactIframe = ref(false);
+
+function updateViewportMode(): void {
+  isCompactIframe.value = window.innerHeight <= 500;
+}
+
+onMounted(() => {
+  updateViewportMode();
+  window.addEventListener('resize', updateViewportMode);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', updateViewportMode);
+});
 </script>
 
 <style scoped>
-.soccer-page-container {
-  overflow-x: auto;
-  min-height: calc(100vh - 50px);
+.game-layout,
+.game-page-container {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
 }
 </style>
