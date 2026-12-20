@@ -23,11 +23,11 @@ export interface RivalCarState {
 
 export interface CompetitionMatchConfig {
   rivalCarDef: CarDefinition;
-  /** Velocidade base do rival em px/s (ajuste fino de dificuldade) */
+  /** Rival base speed in px/s (fine-tuning for difficulty) */
   baseSpeed?: number;
-  /** Multiplicador em relação à velocidade máxima do carro do jogador */
+  /** Multiplier relative to the player car's top speed */
   speedFactor?: number;
-  /** Distância lateral/spawn inicial para o rival não nascer exatamente em cima do jogador */
+  /** Initial lateral/spawn offset so the rival doesn't spawn directly on top of the player */
   spawnLateralOffset?: number;
 }
 

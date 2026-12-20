@@ -5,7 +5,7 @@
     @pointerdown="onBarPointerDown"
     @pointermove="onBarPointerMove"
   >
-    <!-- Direção (Esquerda / Direita) -->
+    <!-- Steering (Left / Right) -->
     <div class="controls-group row items-end">
       <div class="column items-center">
         <button
@@ -13,12 +13,12 @@
           type="button"
           tabindex="-1"
           data-action="turnLeft"
-          aria-label="Virar à esquerda"
+          aria-label="Turn left"
           class="control-btn control-btn--lg control-btn--steer"
         >
           <q-icon name="arrow_back" class="control-icon control-icon--lg" />
         </button>
-        <span class="control-label">ESQ</span>
+        <span class="control-label">LEFT</span>
       </div>
 
       <div class="column items-center">
@@ -27,16 +27,16 @@
           type="button"
           tabindex="-1"
           data-action="turnRight"
-          aria-label="Virar à direita"
+          aria-label="Turn right"
           class="control-btn control-btn--lg control-btn--steer"
         >
           <q-icon name="arrow_forward" class="control-icon control-icon--lg" />
         </button>
-        <span class="control-label">DIR</span>
+        <span class="control-label">RIGHT</span>
       </div>
     </div>
 
-    <!-- Ações (Turbo, Freio/Ré, Acelerar) -->
+    <!-- Actions (Boost, Brake/Reverse, Accelerate) -->
     <div class="controls-group row items-end">
       <div class="column items-center">
         <button
@@ -44,12 +44,12 @@
           type="button"
           tabindex="-1"
           data-action="boost"
-          aria-label="Turbo"
+          aria-label="Boost"
           class="control-btn control-btn--md control-btn--boost"
         >
           <q-icon name="bolt" class="control-icon control-icon--md" />
         </button>
-        <span class="control-label">TURBO</span>
+        <span class="control-label">BOOST</span>
       </div>
 
       <div class="column items-center">
@@ -58,12 +58,12 @@
           type="button"
           tabindex="-1"
           data-action="brake"
-          aria-label="Freio"
+          aria-label="Brake"
           class="control-btn control-btn--md control-btn--brake"
         >
           <q-icon name="arrow_downward" class="control-icon control-icon--md" />
         </button>
-        <span class="control-label">FREIO</span>
+        <span class="control-label">BRAKE</span>
       </div>
 
       <div class="column items-center">
@@ -72,12 +72,12 @@
           type="button"
           tabindex="-1"
           data-action="accelerate"
-          aria-label="Acelerar"
+          aria-label="Accelerate"
           class="control-btn control-btn--lg control-btn--accel"
         >
           <q-icon name="arrow_upward" class="control-icon control-icon--lg" />
         </button>
-        <span class="control-label">ACELERAR</span>
+        <span class="control-label">GAS</span>
       </div>
     </div>
   </div>
@@ -392,7 +392,7 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
-/* Tablet (600px a 1024px) */
+/* Tablet (600px to 1024px) */
 @media (min-width: 600px) and (max-width: 1024px) {
   .controls-bar {
     padding-left: 24px;
@@ -428,7 +428,7 @@ onBeforeUnmount(() => {
   }
 }
 
-/* Mobile retrato (até 599px) */
+/* Mobile portrait (up to 599px) */
 @media (max-width: 599px) {
   .controls-bar {
     padding-left: 10px;
@@ -466,7 +466,7 @@ onBeforeUnmount(() => {
   }
 }
 
-/* Telas muito estreitas (ex.: 320px - 360px) */
+/* Very narrow screens (e.g. 320px - 360px) */
 @media (max-width: 360px) {
   .controls-group {
     gap: 6px;
@@ -491,7 +491,7 @@ onBeforeUnmount(() => {
   }
 }
 
-/* Mobile em orientação paisagem (telas baixas) */
+/* Mobile landscape (short viewports) */
 @media (max-height: 460px) and (orientation: landscape) {
   .controls-bar {
     padding-top: 4px;

@@ -14,7 +14,7 @@ export const CARS_CONFIG: Record<CarId, CarDefinition> = {
   'red-muscle': {
     id: 'red-muscle',
     name: 'V8 Interceptor',
-    tagline: 'Equilibrado e forte na retomada da Fase de Prova',
+    tagline: 'Balanced and strong on Test Stage acceleration',
     atlasRow: 0,
     stats: {
       maxSpeed: 420,
@@ -27,7 +27,7 @@ export const CARS_CONFIG: Record<CarId, CarDefinition> = {
   'blue-rally': {
     id: 'blue-rally',
     name: 'AWD Apex Rally',
-    tagline: 'Excelente controle em chicanes e curvas fechadas',
+    tagline: 'Great control through chicanes and tight corners',
     atlasRow: 1,
     stats: {
       maxSpeed: 405,
@@ -40,7 +40,7 @@ export const CARS_CONFIG: Record<CarId, CarDefinition> = {
   'yellow-super': {
     id: 'yellow-super',
     name: 'Solar GT-X',
-    tagline: 'Velocidade máxima alta para quem busca o melhor tempo',
+    tagline: 'High top speed for players chasing the best time',
     atlasRow: 2,
     stats: {
       maxSpeed: 460,
@@ -53,7 +53,7 @@ export const CARS_CONFIG: Record<CarId, CarDefinition> = {
   'green-pickup': {
     id: 'green-pickup',
     name: 'TerraForce 4x4',
-    tagline: 'Mais resistente a batidas e estável sobre obstáculos',
+    tagline: 'More resistant to impacts and stable over obstacles',
     atlasRow: 3,
     stats: {
       maxSpeed: 385,

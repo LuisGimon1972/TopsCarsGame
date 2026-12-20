@@ -1,8 +1,8 @@
 {
-  "name": "solitairegame",
+  "name": "test-cars-evolution",
   "version": "0.0.1",
-  "description": "A Quasar Project",
-  "productName": "Quasar App",
+  "description": "Test Cars Evolution — arcade driving and driver test game built with Quasar, Vue 3, and TypeScript",
+  "productName": "Test Cars Evolution",
   "author": "Luis Manuel <luisgimonsgbr@gmail.com>",
   "type": "module",
   "private": true,

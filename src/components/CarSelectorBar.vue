@@ -17,7 +17,7 @@
               :color="selectedCarId === car.id ? 'grey-10' : 'amber-8'"
               :text-color="selectedCarId === car.id ? 'amber-4' : 'grey-10'"
             >
-              Linha {{ car.atlasRow + 1 }}
+              Row {{ car.atlasRow + 1 }}
             </q-badge>
           </div>
 
@@ -26,10 +26,10 @@
           </div>
 
           <div class="row q-col-gutter-xs text-caption">
-            <div class="col-6">Vel: {{ car.stats.maxSpeed }}</div>
-            <div class="col-6">Aderência: {{ Math.round(car.stats.grip * 100) }}%</div>
-            <div class="col-6">Curva: {{ car.stats.turnSpeed.toFixed(1) }}</div>
-            <div class="col-6">Resistência: {{ car.stats.durability }}</div>
+            <div class="col-6">Spd: {{ car.stats.maxSpeed }}</div>
+            <div class="col-6">Grip: {{ Math.round(car.stats.grip * 100) }}%</div>
+            <div class="col-6">Turn: {{ car.stats.turnSpeed.toFixed(1) }}</div>
+            <div class="col-6">Durability: {{ car.stats.durability }}</div>
           </div>
         </q-card-section>
       </q-card>

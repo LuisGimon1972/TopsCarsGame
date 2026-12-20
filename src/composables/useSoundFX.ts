@@ -14,13 +14,13 @@ class SoundEngine {
   private ctx: AudioContext | null = null;
   private muted = false;
 
-  // Nós de áudio contínuo do motor
+  // Continuous engine audio nodes
   private engineMainOsc: OscillatorNode | null = null;
   private engineSubOsc: OscillatorNode | null = null;
   private engineFilter: BiquadFilterNode | null = null;
   private engineGain: GainNode | null = null;
 
-  // Controle de intervalo para efeitos contínuos em andamento (derrapagem / vento)
+  // Interval guard for ongoing dynamic effects (tire screech / slip)
   private lastSkidTimestamp = 0;
 
   public setMuted(value: boolean): void {
@@ -60,17 +60,17 @@ class SoundEngine {
 
     const now = ctx.currentTime;
 
-    // Oscilador principal (ronco metálico do motor)
+    // Main oscillator (metallic engine growl)
     const mainOsc = ctx.createOscillator();
     mainOsc.type = 'sawtooth';
     mainOsc.frequency.setValueAtTime(52, now);
 
-    // Oscilador subgrave (peso do escapamento)
+    // Sub-bass oscillator (exhaust weight)
     const subOsc = ctx.createOscillator();
     subOsc.type = 'triangle';
     subOsc.frequency.setValueAtTime(26, now);
 
-    // Filtro passa-baixa que abre conforme o giro/aceleração
+    // Low-pass filter that opens up with RPM and throttle
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(220, now);
@@ -94,7 +94,7 @@ class SoundEngine {
   }
 
   /**
-   * Atualiza o som contínuo do motor e efeitos dinâmicos a cada frame do jogo.
+   * Updates continuous engine audio and dynamic sound effects on each game frame.
    */
   public updateEngine(telemetry: EngineSoundTelemetry): void {
     if (this.muted || !telemetry.active) {
@@ -114,7 +114,7 @@ class SoundEngine {
     const safeMax = Math.max(1, telemetry.maxSpeed);
     const ratio = Math.max(0, Math.min(1.3, telemetry.speed / safeMax));
 
-    // Simula troca de marchas (4 marchas virtuais) para soar como motor de corrida
+    // Simulate 4 virtual gears so the engine sounds like a race car
     const gearCount = 4;
     const scaledGear = Math.min(gearCount - 0.001, ratio * gearCount);
     const gearIndex = Math.floor(scaledGear);
@@ -131,7 +131,7 @@ class SoundEngine {
     );
     const targetSubFreq = targetMainFreq * 0.5;
 
-    // Abertura do filtro e volume conforme aceleração e velocidade
+    // Filter cutoff and gain scale with throttle and speed
     const targetCutoff =
       180 + ratio * 620 + (telemetry.accelerating ? 260 : 0) + (telemetry.boosting ? 420 : 0);
 
@@ -146,7 +146,7 @@ class SoundEngine {
     this.engineFilter.frequency.setTargetAtTime(targetCutoff, now, 0.06);
     this.engineGain.gain.setTargetAtTime(targetVolume, now, 0.06);
 
-    // Efeito contínuo de pneu cantando enquanto estiver derrapando em alta velocidade
+    // Periodic tire screech while drifting at high speed
     if (telemetry.drifting && telemetry.speed > 130) {
       const perfNow = performance.now();
       if (perfNow - this.lastSkidTimestamp > 140) {
@@ -163,7 +163,7 @@ class SoundEngine {
       try {
         this.engineGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.04);
       } catch {
-        // Ignora caso o contexto já esteja fechado
+        // Ignore if the audio context is already closed
       }
     }
   }
@@ -355,7 +355,7 @@ class SoundEngine {
         this.engineMainOsc.stop();
         this.engineMainOsc.disconnect();
       } catch {
-        // Ignora
+        // Ignore errors during cleanup
       }
       this.engineMainOsc = null;
     }
@@ -364,9 +364,15 @@ class SoundEngine {
         this.engineSubOsc.stop();
         this.engineSubOsc.disconnect();
       } catch {
-        // Ignora
+        // Ignore errors during cleanup
       }
       this.engineSubOsc = null;
+    }
+    try {
+      this.engineFilter?.disconnect();
+      this.engineGain?.disconnect();
+    } catch {
+      // Ignore errors during cleanup
     }
     this.engineFilter = null;
     this.engineGain = null;

@@ -1,18 +1,18 @@
 export type CarId = 'red-muscle' | 'blue-rally' | 'yellow-super' | 'green-pickup';
 
-/** Colunas 0..3 de AtlasCarros.png */
+/** Columns 0..3 of AtlasCarros.png */
 export type CarVisualState = 0 | 1 | 2 | 3;
 
 export interface CarStats {
-  /** Velocidade máxima base */
+  /** Base top speed */
   maxSpeed: number;
-  /** Aceleração linear */
+  /** Linear acceleration */
   acceleration: number;
-  /** Capacidade de curva/esterçamento */
+  /** Turning/steering capability */
   turnSpeed: number;
-  /** Aderência lateral (menor valor = derrapa mais fácil) */
+  /** Lateral grip (lower value = easier to drift) */
   grip: number;
-  /** Resistência a impactos em obstáculos */
+  /** Resistance to obstacle impacts */
   durability: number;
 }
 
@@ -20,7 +20,7 @@ export interface CarDefinition {
   id: CarId;
   name: string;
   tagline: string;
-  /** Linha (0..3) em AtlasCarros.png */
+  /** Row (0..3) in AtlasCarros.png */
   atlasRow: 0 | 1 | 2 | 3;
   stats: CarStats;
 }

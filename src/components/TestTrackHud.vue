@@ -3,19 +3,19 @@
     <div class="row items-center justify-between q-col-gutter-sm">
       <div class="col-12 col-sm-5 col-md-auto">
         <div class="row items-center q-gutter-xs no-wrap hud-label-row">
-          <span class="hud-label text-grey-4">TEMPO DA PROVA</span>
+          <span class="hud-label text-grey-4">TEST TIME</span>
           <q-badge
             v-if="activeLevel === 3"
             color="indigo-9"
             text-color="light-blue-2"
-            label="NÍVEL 3 · NOITE"
+            label="LEVEL 3 · NIGHT"
             class="hud-badge"
           />
           <q-badge
             v-else-if="activeLevel === 2"
             color="blue-grey-8"
             text-color="amber-3"
-            label="NÍVEL 2"
+            label="LEVEL 2"
             class="hud-badge"
           />
         </div>
@@ -26,7 +26,7 @@
       </div>
 
       <div class="col-6 col-sm-3 col-md-auto">
-        <div class="hud-label text-grey-4">COLISÕES</div>
+        <div class="hud-label text-grey-4">COLLISIONS</div>
         <div
           class="hud-value text-weight-bold"
           :class="collisions >= maxCollisions - 1 ? 'text-negative' : 'text-white'"
@@ -49,7 +49,7 @@
           color="amber-8"
           text-color="grey-10"
           icon="play_arrow"
-          label="Iniciar Prova"
+          label="Start Test"
           unelevated
           @click="emit('start')"
         />
@@ -60,7 +60,7 @@
           :color="hasVictory ? 'positive' : 'grey-8'"
           text-color="white"
           :icon="hasVictory ? 'play_circle' : 'replay'"
-          :label="hasVictory ? 'Jogar de novo' : 'Reiniciar'"
+          :label="hasVictory ? 'Play Again' : 'Restart'"
           unelevated
           @click="handleRestartClick"
         />
@@ -73,7 +73,7 @@
           :icon="muted ? 'volume_off' : 'volume_up'"
           @click="emit('toggleMute')"
         >
-          <q-tooltip>{{ muted ? 'Ativar som' : 'Silenciar' }}</q-tooltip>
+          <q-tooltip>{{ muted ? 'Unmute' : 'Mute' }}</q-tooltip>
         </q-btn>
       </div>
     </div>

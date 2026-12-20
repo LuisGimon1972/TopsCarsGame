@@ -16,11 +16,29 @@ export type TrackLevel = 1 | 2 | 3;
 
 const LEVEL2_REQUIRED_CHECKPOINTS = 9;
 const LEVEL3_REQUIRED_CHECKPOINTS = 10;
+const COLLISION_COOLDOWN_MS = 650;
 
 function inferLevelFromConfig(config: TestTrackConfig): TrackLevel {
   if (config.id.includes('03') || config.id.includes('level-3')) return 3;
   if (config.id.includes('02') || config.id.includes('level-2')) return 2;
   return 1;
+}
+
+function createInitialCheckpoints(config: TestTrackConfig): TrackCheckpoint[] {
+  return config.checkpoints.map((cp) => ({ ...cp, passed: false }));
+}
+
+function createInitialObstacles(config: TestTrackConfig): TrackObstacle[] {
+  return config.obstacles.map((obs) => ({
+    id: obs.id,
+    x: obs.x,
+    y: obs.y,
+    width: obs.size,
+    height: obs.size,
+    type: obs.type,
+    sprite: { row: 2, col: 0 },
+    hitCooldownMs: 0,
+  }));
 }
 
 export function useTestTrack(
@@ -31,7 +49,6 @@ export function useTestTrack(
   const soundFX = useSoundFX();
 
   const initialLevel: TrackLevel = isLevel2Override === true ? 2 : inferLevelFromConfig(config);
-
   const forcedLevel = ref<TrackLevel | null>(null);
 
   const level = computed<TrackLevel>(() => forcedLevel.value ?? initialLevel);
@@ -49,22 +66,8 @@ export function useTestTrack(
     () => level.value === 3 && (status.value === 'passed' || lastResult.value?.passed === true),
   );
 
-  const checkpoints = ref<TrackCheckpoint[]>(
-    config.checkpoints.map((cp) => ({ ...cp, passed: false })),
-  );
-
-  const obstacles = ref<TrackObstacle[]>(
-    config.obstacles.map((obs) => ({
-      id: obs.id,
-      x: obs.x,
-      y: obs.y,
-      width: obs.size,
-      height: obs.size,
-      type: obs.type,
-      sprite: { row: 2, col: 0 },
-      hitCooldownMs: 0,
-    })),
-  );
+  const checkpoints = ref<TrackCheckpoint[]>(createInitialCheckpoints(config));
+  const obstacles = ref<TrackObstacle[]>(createInitialObstacles(config));
 
   const requiredCheckpointsCount = computed(() => {
     if (level.value === 3) return LEVEL3_REQUIRED_CHECKPOINTS;
@@ -102,21 +105,8 @@ export function useTestTrack(
     lastResult.value = null;
     extendedExtraPassed.value = 0;
 
-    checkpoints.value = config.checkpoints.map((cp) => ({
-      ...cp,
-      passed: false,
-    }));
-
-    obstacles.value = config.obstacles.map((obs) => ({
-      id: obs.id,
-      x: obs.x,
-      y: obs.y,
-      width: obs.size,
-      height: obs.size,
-      type: obs.type,
-      sprite: { row: 2, col: 0 },
-      hitCooldownMs: 0,
-    }));
+    checkpoints.value = createInitialCheckpoints(config);
+    obstacles.value = createInitialObstacles(config);
   };
 
   const setTrackLevel = (nextLevel: TrackLevel) => {
@@ -139,8 +129,8 @@ export function useTestTrack(
   };
 
   /**
-   * Força o reinício completo do sistema a partir do Nível 1,
-   * limpando vitória, nível forçado e estados da pista.
+   * Forces a full system reset starting from Level 1,
+   * clearing victory state, forced level overrides, and track state.
    */
   const forceRestartSystem = (autoStart = false) => {
     forcedLevel.value = 1;
@@ -200,9 +190,7 @@ export function useTestTrack(
 
     for (const cp of checkpoints.value) {
       if (cp.passed) continue;
-      const dx = carX - cp.x;
-      const dy = carY - cp.y;
-      const dist = Math.hypot(dx, dy);
+      const dist = Math.hypot(carX - cp.x, carY - cp.y);
       if (dist <= cp.radius) {
         cp.passed = true;
         soundFX.playCheckpoint();
@@ -237,7 +225,7 @@ export function useTestTrack(
 
     const obs = obstacles.value.find((item) => item.id === obstacleId);
     if (obs && obs.hitCooldownMs > 0) return;
-    if (obs) obs.hitCooldownMs = 650;
+    if (obs) obs.hitCooldownMs = COLLISION_COOLDOWN_MS;
 
     collisions.value += 1;
     elapsedTimeMs.value += config.collisionPenaltyMs;
@@ -254,12 +242,11 @@ export function useTestTrack(
   const checkFinishLine = (carX: number, carY: number, carId: CarId) => {
     if (status.value !== 'running') return;
     if (elapsedTimeMs.value > config.targetTimeMs) return;
+    if (!allCheckpointsPassed.value) return;
 
     if (level.value === 2 || level.value === 3) {
-      if (!allCheckpointsPassed.value) return;
-
-      // Em nível estendido, o TestTrackLoop já envia as coordenadas da finishZone estendida
-      // quando o jogador alcança a meta; se vier posição do carro, valida raio de chegada.
+      // In extended levels, TestTrackLoop passes the extended finishZone coordinates
+      // once reached; validate radius when a car position is supplied.
       const distFromBaseFinish = Math.hypot(carX - config.finishZone.x, carY - config.finishZone.y);
       const finishRadius = Math.max(config.finishZone.radius ?? 90, 95);
 
@@ -270,12 +257,7 @@ export function useTestTrack(
       return;
     }
 
-    if (!allCheckpointsPassed.value) return;
-
-    const dx = carX - config.finishZone.x;
-    const dy = carY - config.finishZone.y;
-    const dist = Math.hypot(dx, dy);
-
+    const dist = Math.hypot(carX - config.finishZone.x, carY - config.finishZone.y);
     if (dist <= config.finishZone.radius) {
       finishAttempt(carId, true, null);
     }

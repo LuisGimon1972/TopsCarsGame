@@ -14,7 +14,7 @@ export interface AheadOnRoadPoint {
   forward: number;
 }
 
-/** Projeta um ponto do mundo na faixa desenhada, com a mesma curva da câmera do jogador. */
+/** Projects a world point onto the rendered lane using the player camera's curve. */
 export interface TrackViewProjector {
   projectAhead: (worldX: number, worldY: number, laneFactor: number) => AheadOnRoadPoint | null;
 }
@@ -30,7 +30,7 @@ export interface RenderFrameParams {
   carVisualState: CarVisualState;
   checkpoints: TrackCheckpoint[];
   obstacles: TrackObstacle[];
-  /** Desenha carros do mundo sobre o asfalto, antes do capô. */
+  /** Draws world cars over the asphalt before rendering the hood. */
   beforeCockpit?: (projector: TrackViewProjector) => void;
 }
 
@@ -337,7 +337,7 @@ function drawFinishWarningSign(
   ctx.font = '900 10px sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('CHEGADA', 0, -65);
+  ctx.fillText('FINISH', 0, -65);
   ctx.font = '800 9px sans-serif';
   ctx.fillText(label, 0, -54);
 
@@ -419,7 +419,7 @@ function drawFinishGantry(
   ctx.font = `900 ${fontSize}px sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('CHEGADA', centerX, topY + bannerH * 0.52);
+  ctx.fillText('FINISH', centerX, topY + bannerH * 0.52);
 
   const lightR = Math.max(2, 4.5 * scale);
   const lightPositions = [-bannerW * 0.34, 0, bannerW * 0.34];
@@ -458,7 +458,7 @@ function drawFinishApproachBanner(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(
-    `META BATIDA (${passedCount} CHECKPOINTS) — CHEGADA À FRENTE!`,
+    `TARGET MET (${passedCount} CHECKPOINTS) — FINISH AHEAD!`,
     viewportWidth * 0.5,
     bannerY + bannerH * 0.5,
   );
@@ -707,7 +707,7 @@ function drawGpsMiniMap(
   ctx.fillStyle = 'rgba(226, 232, 240, 0.78)';
   ctx.font = '700 9px sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText('GPS PISTA', mapX + 9, mapY + 12);
+  ctx.fillText('TRACK GPS', mapX + 9, mapY + 12);
 
   const passedCount = checkpoints.filter((cp) => cp.passed).length;
   ctx.fillStyle = accentColor;
@@ -1428,7 +1428,7 @@ export function renderTestTrackLevel2Frame(params: RenderFrameParams): void {
     ctx.restore();
   }
 
-  // Chegada e aviso aparecem no trecho final após atingir a meta de checkpoints (9+)
+  // Finish gantry and warning signs appear on the final stretch after reaching the checkpoint goal (9+)
   const passedCount = extendedCheckpoints.filter((cp) => cp.passed).length;
   const reachedCheckpointGoal = passedCount >= LEVEL2_REQUIRED_CHECKPOINTS;
   const distToFinishWorld = Math.hypot(

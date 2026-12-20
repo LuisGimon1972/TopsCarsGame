@@ -12,7 +12,7 @@
           class="modal-status-icon q-mr-sm"
         />
         <div class="modal-title text-weight-bold">
-          {{ result.passed ? 'Aprovado na Prova!' : 'Reprovado na Prova' }}
+          {{ result.passed ? 'Test Passed!' : 'Test Failed' }}
         </div>
       </q-card-section>
 
@@ -20,7 +20,7 @@
 
       <q-card-section class="modal-body">
         <div v-if="result.passed" class="text-body2 text-positive text-weight-medium">
-          Meta batida! Você concluiu os checkpoints necessários e cruzou a chegada dentro do tempo.
+          Target met! You cleared the required checkpoints and crossed the finish line in time.
         </div>
         <div v-else class="text-body2 text-negative">
           {{ failureText }}
@@ -28,13 +28,13 @@
 
         <q-list bordered dark separator class="rounded-borders result-list">
           <q-item class="result-item">
-            <q-item-section>Tempo registrado</q-item-section>
+            <q-item-section>Recorded time</q-item-section>
             <q-item-section side class="text-amber-4 text-weight-bold">
               {{ formattedTime }}
             </q-item-section>
           </q-item>
           <q-item class="result-item">
-            <q-item-section>Colisões</q-item-section>
+            <q-item-section>Collisions</q-item-section>
             <q-item-section side class="text-white text-weight-bold">
               {{ result.collisions }}
             </q-item-section>
@@ -51,13 +51,7 @@
       <q-separator dark />
 
       <q-card-actions class="modal-actions">
-        <q-btn
-          flat
-          color="grey-4"
-          label="Garagem / Carro"
-          class="modal-btn"
-          @click="onBackToGarage"
-        />
+        <q-btn flat color="grey-4" label="Garage / Car" class="modal-btn" @click="onBackToGarage" />
 
         <q-btn
           v-if="!result.passed"
@@ -65,7 +59,7 @@
           color="amber-8"
           text-color="grey-10"
           icon="replay"
-          label="Tentar Novamente"
+          label="Try Again"
           unelevated
           @click="onRetry"
         />
@@ -76,7 +70,7 @@
           color="positive"
           text-color="white"
           icon="sports_score"
-          label="Próxima Prova"
+          label="Next Test"
           unelevated
           @click="onGoToRace"
         />
@@ -120,12 +114,12 @@ const formattedTime = computed(() => {
 const failureText = computed(() => {
   if (!props.result || props.result.passed) return '';
   if (props.result.reason === 'time-expired') {
-    return 'O tempo limite da Fase de Prova terminou antes da linha de chegada.';
+    return 'The Test Stage time limit expired before crossing the finish line.';
   }
   if (props.result.reason === 'max-collisions') {
-    return 'Você atingiu o limite máximo de colisões permitido na prova.';
+    return 'You reached the maximum collisions allowed for this test.';
   }
-  return 'A prova não foi concluída dentro dos critérios.';
+  return 'The test was not completed within the required criteria.';
 });
 
 function closeModal(): void {

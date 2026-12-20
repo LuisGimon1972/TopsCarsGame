@@ -16,7 +16,7 @@ export interface AheadOnRoadPoint {
   forward: number;
 }
 
-/** Projeta um ponto do mundo na faixa desenhada, com a mesma curva da câmera do jogador. */
+/** Projects a world point onto the rendered lane using the player camera's curve. */
 export interface TrackViewProjector {
   projectAhead: (worldX: number, worldY: number, laneFactor: number) => AheadOnRoadPoint | null;
 }
@@ -32,7 +32,7 @@ export interface RenderFrameParams {
   carVisualState: CarVisualState;
   checkpoints: TrackCheckpoint[];
   obstacles: TrackObstacle[];
-  /** Desenha carros do mundo sobre o asfalto, antes do capô. */
+  /** Draws world cars over the asphalt before rendering the hood. */
   beforeCockpit?: (projector: TrackViewProjector) => void;
 }
 
@@ -172,7 +172,7 @@ function resolveTwoLevel3Obstacles(
     { x: finishZone.x, y: finishZone.y },
   ];
 
-  // 1º obstáculo na metade da pista (50%) e 2º quase ao final (88%)
+  // First obstacle at midpoint (50%) and second near the end (88%)
   const midPoint = interpolateRoutePoint(routeNodes, 0.5);
   const nearEndPoint = interpolateRoutePoint(routeNodes, 0.88);
 
@@ -255,7 +255,7 @@ function playVictoryFanfareSound(): void {
       void audioCtx.close().catch(() => {});
     }, 1400);
   } catch {
-    // Ignora falhas de áudio caso o navegador bloqueie som automático
+    // Ignore audio errors if autoplay sound is blocked by the browser
   }
 }
 
@@ -432,7 +432,7 @@ function drawVictoryCelebrationOverlay(
   ctx.font = '900 15px sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('NÍVEL 3 CONCLUÍDO! VITÓRIA!', w * 0.5, badgeY + badgeH * 0.5);
+  ctx.fillText('LEVEL 3 COMPLETE! VICTORY!', w * 0.5, badgeY + badgeH * 0.5);
   ctx.restore();
 
   ctx.restore();
@@ -691,7 +691,7 @@ function drawFinishWarningSign(
   ctx.font = '900 10px sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('CHEGADA', 0, -65);
+  ctx.fillText('FINISH', 0, -65);
   ctx.font = '800 9px sans-serif';
   ctx.fillText(label, 0, -54);
 
@@ -773,7 +773,7 @@ function drawFinishGantry(
   ctx.font = `900 ${fontSize}px sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('CHEGADA', centerX, topY + bannerH * 0.52);
+  ctx.fillText('FINISH', centerX, topY + bannerH * 0.52);
 
   const lightR = Math.max(2, 4.5 * scale);
   const lightPositions = [-bannerW * 0.34, 0, bannerW * 0.34];
@@ -812,7 +812,7 @@ function drawFinishApproachBanner(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(
-    `META BATIDA (${passedCount} CHECKPOINTS) — CHEGADA À FRENTE!`,
+    `TARGET MET (${passedCount} CHECKPOINTS) — FINISH AHEAD!`,
     viewportWidth * 0.5,
     bannerY + bannerH * 0.5,
   );
@@ -1125,7 +1125,7 @@ function drawGpsMiniMap(
   ctx.fillStyle = 'rgba(226, 232, 240, 0.78)';
   ctx.font = '700 9px sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText('GPS PISTA', mapX + 9, mapY + 12);
+  ctx.fillText('TRACK GPS', mapX + 9, mapY + 12);
 
   const passedCount = checkpoints.filter((cp) => cp.passed).length;
   ctx.fillStyle = accentColor;

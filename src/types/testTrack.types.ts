@@ -25,7 +25,7 @@ export interface TrackObstacle {
   height: number;
   type: TrackObstacleType;
   sprite: SpriteCoord;
-  /** Evita contar múltiplas batidas seguidas no mesmo obstáculo */
+  /** Prevents counting repeated hits on the same obstacle in quick succession */
   hitCooldownMs: number;
 }
 
@@ -40,13 +40,13 @@ export interface TrackCheckpoint {
 export interface TestTrackConfig {
   id: string;
   title: string;
-  /** Tempo máximo permitido na prova (ms) */
+  /** Maximum time allowed for the test (ms) */
   targetTimeMs: number;
-  /** Limite máximo de colisões antes de reprovar */
+  /** Maximum collisions allowed before failing */
   maxCollisions: number;
-  /** Penalidade de tempo adicionada por colisão (ms) */
+  /** Time penalty added per collision (ms) */
   collisionPenaltyMs: number;
-  /** Dimensões do circuito em pixels */
+  /** Circuit dimensions in pixels */
   worldWidth: number;
   worldHeight: number;
   spawn: {
@@ -83,6 +83,6 @@ export interface TestTrackResult {
   collisions: number;
   checkpointsCompleted: number;
   checkpointsTotal: number;
-  /** Libera a competição oficial quando true */
+  /** Unlocks the official competition when true */
   unlockedRace: boolean;
 }

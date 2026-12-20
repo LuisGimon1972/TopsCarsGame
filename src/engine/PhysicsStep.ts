@@ -52,8 +52,8 @@ function normalizeAngle(rad: number): number {
 }
 
 /**
- * Estende checkpoints e finishZone para o Nível 2 a partir do último segmento da pista base.
- * Se `checkpoints` já contiver mais de 8 pontos, preserva os extras já criados.
+ * Extends checkpoints and finishZone for Level 2 from the final segment of the base track.
+ * Preserves any extra checkpoints already present if `checkpoints` has more than 8 items.
  */
 export function buildExtendedLevel2Track(
   config: TestTrackConfig,
@@ -118,7 +118,7 @@ export function buildExtendedLevel2Track(
 }
 
 /**
- * Estende a pista para o Nível 3 com 10 checkpoints e uma curva acentuada no percurso.
+ * Extends the track for Level 3 to 10 checkpoints with a sharper curve along the route.
  */
 export function buildExtendedLevel3Track(
   config: TestTrackConfig,
@@ -252,7 +252,7 @@ function resolveTrackNodes(trackContext: TrackBoundsContext): Array<{ x: number;
 }
 
 function constrainCarInsideTrack(car: CarPhysicsState, trackContext: TrackBoundsContext): void {
-  // Garante espaço lateral compatível com o raio do carro (22px) e escala visual (240px)
+  // Keep lateral clearance compatible with the car radius (22px) and visual scale (240px)
   const effectiveHalfWidth = Math.max(140, trackContext.roadHalfWidth ?? 165);
   const nodes = resolveTrackNodes(trackContext);
   if (nodes.length < 2) return;
@@ -296,7 +296,7 @@ function constrainCarInsideTrack(car: CarPhysicsState, trackContext: TrackBounds
     car.x = closestX + nx * effectiveHalfWidth;
     car.y = closestY + ny * effectiveHalfWidth;
 
-    // Remove apenas a componente que empurra para fora da pista, deslizando suavemente na borda
+    // Remove only the outward normal component so the car slides smoothly along the barrier
     const outwardSpeed = car.vx * nx + car.vy * ny;
     if (outwardSpeed > 0) {
       car.vx -= nx * outwardSpeed;
@@ -304,7 +304,7 @@ function constrainCarInsideTrack(car: CarPhysicsState, trackContext: TrackBounds
       car.vx *= 0.96;
       car.vy *= 0.96;
 
-      // Alinha levemente o nariz do carro para o sentido da pista quando avança contra a mureta
+      // Gently align the nose with the track heading when pushing forward against the wall
       const headingDotTrack = Math.cos(car.angle) * segUx + Math.sin(car.angle) * segUy;
       if (headingDotTrack >= 0) {
         const trackAngle = Math.atan2(segUy, segUx);
@@ -357,7 +357,7 @@ export function stepCarPhysics(
     car.angle = normalizeAngle(car.angle + steerInput * turnRate * dt);
   }
 
-  // Projeta a velocidade atual no novo ângulo para gerar aderência e transferência lateral reais
+  // Project velocity onto the new heading for lateral grip and slip/drift transfer
   const nfx = Math.cos(car.angle);
   const nfy = Math.sin(car.angle);
   const nrx = -nfy;

@@ -14,7 +14,7 @@
 </template>
 
 <script setup lang="ts">
-// Layout limpo sem menu lateral
+// Clean layout without a side drawer
 </script>
 
 <style scoped>

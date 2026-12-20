@@ -7,16 +7,18 @@
             Test Cars Evolution — {{ activeTrackConfig.title }}
           </div>
           <div class="track-subtitle text-grey-4">
-            Nível {{ currentLevel }} (Teste Driver):
+            Level {{ currentLevel }} (Driver Test):
             <template v-if="currentLevel === 3">
-              ambiente noturno com faróis: bata 10 checkpoints e cruze a chegada dentro de
+              night environment with headlights: hit 10 checkpoints and cross the finish line within
             </template>
             <template v-else-if="currentLevel === 2">
-              bata pelo menos 9 checkpoints e cruze a chegada dentro de
+              hit at least 9 checkpoints and cross the finish line within
             </template>
-            <template v-else> passe por todos os checkpoints e cruze a chegada dentro de </template>
-            {{ (activeTrackConfig.targetTimeMs / 1000).toFixed(0) }}s (máx.
-            {{ activeTrackConfig.maxCollisions }} colisões).
+            <template v-else>
+              pass through all checkpoints and cross the finish line within
+            </template>
+            {{ (activeTrackConfig.targetTimeMs / 1000).toFixed(0) }}s (max.
+            {{ activeTrackConfig.maxCollisions }} collisions).
           </div>
         </div>
 
@@ -25,7 +27,7 @@
           class="col-12 col-sm-auto row items-center record-badge-col"
         >
           <q-badge color="amber-9" text-color="amber-2" class="record-badge">
-            Recorde: {{ (stageProgress.bestTimeMs / 1000).toFixed(1) }}s
+            Best: {{ (stageProgress.bestTimeMs / 1000).toFixed(1) }}s
           </q-badge>
         </div>
       </div>
@@ -70,14 +72,14 @@
           <div class="row items-center justify-between q-col-gutter-sm">
             <div class="col-12">
               <div class="text-subtitle2 text-weight-bold text-positive">
-                Nível 3 Concluído — Celebração de Vitória!
+                Level 3 Completed — Victory Celebration!
               </div>
               <div class="text-caption text-grey-3">
-                Tempo:
+                Time:
                 <strong>
                   {{ ((testTrack.lastResult.value?.elapsedTimeMs ?? 0) / 1000).toFixed(1) }}s
                 </strong>
-                · Colisões: <strong>{{ testTrack.lastResult.value?.collisions ?? 0 }}</strong> ·
+                · Collisions: <strong>{{ testTrack.lastResult.value?.collisions ?? 0 }}</strong> ·
                 Checkpoints:
                 <strong>
                   {{ testTrack.lastResult.value?.checkpointsCompleted ?? 0 }}/{{
@@ -101,14 +103,14 @@
           <div class="row items-center justify-between q-col-gutter-sm">
             <div class="col-12 col-sm">
               <div class="text-subtitle2 text-weight-bold text-negative">
-                Nível 3 não concluído — Tente novamente!
+                Level 3 not completed — Try again!
               </div>
               <div class="text-caption text-grey-3">
-                Tempo:
+                Time:
                 <strong>
                   {{ ((testTrack.lastResult.value?.elapsedTimeMs ?? 0) / 1000).toFixed(1) }}s
                 </strong>
-                · Colisões: <strong>{{ testTrack.lastResult.value?.collisions ?? 0 }}</strong> ·
+                · Collisions: <strong>{{ testTrack.lastResult.value?.collisions ?? 0 }}</strong> ·
                 Checkpoints:
                 <strong>
                   {{ testTrack.lastResult.value?.checkpointsCompleted ?? 0 }}/{{
@@ -123,7 +125,7 @@
                 dense
                 color="amber-5"
                 text-color="dark"
-                label="Tentar Novamente"
+                label="Try Again"
                 class="action-btn retry-btn q-px-sm"
                 @click="handleRestartTest"
               />
@@ -187,7 +189,7 @@ const allCars = Object.values(CARS_CONFIG);
 function getDefaultPlayerCarId(): CarId {
   const firstCar = allCars[0];
   if (!firstCar) {
-    throw new Error('CARS_CONFIG não possui carros configurados.');
+    throw new Error('CARS_CONFIG has no configured cars.');
   }
   return firstCar.id;
 }
@@ -201,7 +203,7 @@ function getTrackConfigForLevel(lvl: LevelNumber): TestTrackConfig {
     return {
       ...chosen,
       id: chosen.id.includes('level-3') ? chosen.id : `${chosen.id}-level-3`,
-      title: chosen.title.includes('Nível 3') ? chosen.title : 'Nível 3: Circuito Técnico Noturno',
+      title: chosen.title.includes('Level 3') ? chosen.title : 'Level 3: Night Technical Circuit',
     };
   }
 
@@ -450,7 +452,7 @@ watch(
   () => allCars.length,
   (len) => {
     if (len === 0) {
-      loadError.value = 'CARS_CONFIG não possui carros configurados.';
+      loadError.value = 'CARS_CONFIG has no configured cars.';
     }
   },
   { immediate: true },
@@ -492,7 +494,7 @@ onMounted(async () => {
     mountTrackLoop();
   } catch (err) {
     if (!isUnmounted) {
-      loadError.value = err instanceof Error ? err.message : 'Erro ao carregar os atlas do jogo.';
+      loadError.value = err instanceof Error ? err.message : 'Failed to load game atlases.';
     }
   } finally {
     if (!isUnmounted) {

@@ -12,12 +12,24 @@ export interface StageProgress {
 
 export type ProgressMap = Record<string, StageProgress>;
 
+function createEmptyProgress(): StageProgress {
+  return {
+    passedQualification: false,
+    bestTimeMs: null,
+    bestCarId: null,
+  };
+}
+
 function loadFromStorage(): ProgressMap {
   if (typeof window === 'undefined') return {};
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return {};
-    return JSON.parse(raw) as ProgressMap;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {};
+    }
+    return parsed as ProgressMap;
   } catch {
     return {};
   }
@@ -28,7 +40,7 @@ function saveToStorage(data: ProgressMap): void {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   } catch {
-    // Ignora falha de quota ou modo privado restrito
+    // Ignore quota errors or restricted private-browsing storage
   }
 }
 
@@ -40,13 +52,13 @@ export function useGameStorage() {
   };
 
   const getStageProgress = (stageId: string): StageProgress => {
-    return (
-      progressMap.value[stageId] ?? {
-        passedQualification: false,
-        bestTimeMs: null,
-        bestCarId: null,
-      }
-    );
+    const entry = progressMap.value[stageId];
+    if (!entry) return createEmptyProgress();
+    return {
+      passedQualification: Boolean(entry.passedQualification),
+      bestTimeMs: typeof entry.bestTimeMs === 'number' ? entry.bestTimeMs : null,
+      bestCarId: entry.bestCarId ?? null,
+    };
   };
 
   const recordTestTrackResult = (result: TestTrackResult): void => {
