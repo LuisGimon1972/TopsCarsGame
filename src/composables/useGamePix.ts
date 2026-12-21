@@ -1,189 +1,337 @@
 import { ref } from 'vue';
 
-interface GamePixAdsApi {
-  interstitial?: () => Promise<unknown> | unknown;
-  reward?: () => Promise<unknown> | unknown;
+export interface GamePixRewardResult {
+  reward?: boolean;
+  success?: boolean;
 }
 
-interface GamePixLifecycleApi {
-  loading?: (percentage: number) => void;
+export interface GamePixSdkApi {
+  gameLoading?: (progress: number) => void;
   loaded?: () => Promise<unknown> | unknown;
-  gameStart?: () => void;
-}
-
-interface GamePixEventsApi {
-  on?: (event: 'pause' | 'resume' | string, handler: () => void) => void;
+  gameReady?: () => void;
+  gameAction?: () => void;
+  gameplayStart?: () => void;
+  gameplayStop?: () => void;
+  updateScore?: (score: number) => void;
+  updateLevel?: (level: number) => void;
+  happyMoment?: (type?: string) => void;
+  interstitialAd?: () => Promise<unknown> | unknown;
+  rewardAd?: () => Promise<unknown> | unknown;
+  lifecycle?: {
+    loading?: (progress: number) => void;
+    loaded?: () => Promise<unknown> | unknown;
+    gameStart?: () => void;
+  };
+  ads?: {
+    interstitial?: () => Promise<unknown> | unknown;
+    reward?: () => Promise<unknown> | unknown;
+  };
 }
 
 declare global {
   interface Window {
-    GamePixConfig?: {
-      lifecycle?: 'manual' | 'auto';
-    };
-    GamePix?: {
-      init?: (config?: Record<string, unknown>) => void;
-      gameReady?: () => void;
-      happyMoment?: (type?: string) => void;
-      interstitialAd?: () => Promise<unknown> | unknown;
-      ads?: GamePixAdsApi;
-      lifecycle?: GamePixLifecycleApi;
-      events?: GamePixEventsApi;
-    };
+    GamePix?: GamePixSdkApi;
+    gpx?: () => GamePixSdkApi;
   }
 }
 
-const HAPPY_MOMENT_COOLDOWN_MS = 10_000;
+export interface UseGamePixOptions {
+  onPauseForAd?: () => void;
+  onResumeAfterAd?: () => void;
+  onAdMute?: (muted: boolean) => void;
+  interstitialCooldownMs?: number;
+  rewardedCooldownMs?: number;
+  happyMomentCooldownMs?: number;
+  adTimeoutMs?: number;
+  debug?: boolean;
+}
 
-export function useGamePix() {
-  const isReady = ref(false);
-  const isAdPlaying = ref(false);
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T | null> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const timer = window.setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        resolve(null);
+      }
+    }, timeoutMs);
 
-  let activeAdPromise: Promise<void> | null = null;
+    Promise.resolve(promise)
+      .then((value) => {
+        if (!settled) {
+          settled = true;
+          window.clearTimeout(timer);
+          resolve(value);
+        }
+      })
+      .catch(() => {
+        if (!settled) {
+          settled = true;
+          window.clearTimeout(timer);
+          resolve(null);
+        }
+      });
+  });
+}
+
+export function useGamePix(options: UseGamePixOptions = {}) {
+  const isShowingAd = ref(false);
+  const adNotice = ref<'not_ready' | 'cooldown' | null>(null);
+
+  const interstitialCooldownMs = options.interstitialCooldownMs ?? 45_000;
+  const rewardedCooldownMs = options.rewardedCooldownMs ?? 3_000;
+  const happyMomentCooldownMs = options.happyMomentCooldownMs ?? 10_000;
+  const adTimeoutMs = options.adTimeoutMs ?? 15_000;
+  const debug = options.debug ?? false;
+
   let disposed = false;
-  let eventsBound = false;
+  let loadedSent = false;
+  let gameplayActive = false;
+  let lastScore: number | null = null;
+  let lastLevel: number | null = null;
+  let lastInterstitialAt = 0;
+  let lastRewardedAttemptAt = 0;
   let lastHappyMomentAt = 0;
+  let activeAdPromise: Promise<unknown> | null = null;
 
-  let currentOnPause: (() => void) | undefined;
-  let currentOnResume: (() => void) | undefined;
+  function log(msg: string, extra?: unknown): void {
+    if (!debug || typeof console === 'undefined') return;
+    if (extra !== undefined) console.debug(`[useGamePix] ${msg}`, extra);
+    else console.debug(`[useGamePix] ${msg}`);
+  }
 
-  function bindHostEvents(): void {
-    if (eventsBound || typeof window === 'undefined') return;
-    const on = window.GamePix?.events?.on;
-    if (!on) return;
-
+  function sdk(): GamePixSdkApi | undefined {
+    if (typeof window === 'undefined') return undefined;
     try {
-      on('pause', () => {
-        if (disposed) return;
-        isAdPlaying.value = true;
-        currentOnPause?.();
-      });
-
-      on('resume', () => {
-        if (disposed) return;
-        if (!activeAdPromise) {
-          isAdPlaying.value = false;
-        }
-        currentOnResume?.();
-      });
-
-      eventsBound = true;
+      return typeof window.gpx === 'function' ? window.gpx() : window.GamePix;
     } catch {
-      // Ignora fora do host oficial
+      return undefined;
     }
   }
 
-  function reportLoading(percentage: number): void {
-    if (disposed || typeof window === 'undefined') return;
-    const clamped = Math.max(0, Math.min(100, Math.round(percentage)));
-    try {
-      window.GamePix?.lifecycle?.loading?.(clamped);
-    } catch {
-      // Ignora fora do host oficial
-    }
-  }
-
-  async function init(
-    gameId?: string,
-    onHostPause?: () => void,
-    onHostResume?: () => void,
-  ): Promise<void> {
+  function init(progress = 100): void {
     disposed = false;
-    currentOnPause = onHostPause;
-    currentOnResume = onHostResume;
-
-    if (typeof window === 'undefined') return;
-    const sdk = window.GamePix;
-    if (!sdk) return;
-
-    try {
-      bindHostEvents();
-      sdk.init?.(gameId ? { gameId } : undefined);
-      sdk.lifecycle?.loading?.(100);
-
-      if (sdk.lifecycle?.loaded) {
-        await sdk.lifecycle.loaded();
-      } else {
-        sdk.gameReady?.();
-      }
-
-      if (!disposed) {
-        isReady.value = true;
-      }
-    } catch {
-      // Não quebra o jogo fora do portal
+    const api = sdk();
+    if (!api) {
+      log('SDK não encontrado no init');
+      return;
     }
-  }
 
-  function notifyGameStart(): void {
-    if (disposed || !isReady.value || typeof window === 'undefined') return;
+    const clamped = Math.max(0, Math.min(100, Math.round(progress)));
     try {
-      window.GamePix?.lifecycle?.gameStart?.();
-    } catch {
-      // Ignora fora do host oficial
-    }
-  }
+      api.gameLoading?.(clamped);
+      api.lifecycle?.loading?.(clamped);
 
-  function notifyHappyMoment(type = 'level_complete'): void {
-    if (disposed || !isReady.value || typeof window === 'undefined') return;
-    const now = Date.now();
-    if (now - lastHappyMomentAt < HAPPY_MOMENT_COOLDOWN_MS) return;
-
-    lastHappyMomentAt = now;
-    try {
-      window.GamePix?.happyMoment?.(type);
-    } catch {
-      // Ignora fora do host oficial
-    }
-  }
-
-  async function showInterstitial(onPause?: () => void, onResume?: () => void): Promise<void> {
-    if (disposed) return;
-    if (activeAdPromise) return activeAdPromise;
-
-    const sdk = window.GamePix;
-    const hasModernAd = typeof sdk?.ads?.interstitial === 'function';
-    const adTarget = hasModernAd ? sdk.ads : sdk;
-    const adFn = hasModernAd ? sdk?.ads?.interstitial : sdk?.interstitialAd;
-
-    if (!adFn || !adTarget) return;
-
-    isAdPlaying.value = true;
-    onPause?.();
-
-    activeAdPromise = (async () => {
-      try {
-        await adFn.call(adTarget);
-      } catch {
-        // Evita travar a transição se o SDK rejeitar
-      } finally {
-        activeAdPromise = null;
-        if (!disposed) {
-          isAdPlaying.value = false;
-          onResume?.();
+      if (!loadedSent) {
+        loadedSent = true;
+        if (api.lifecycle?.loaded) {
+          void api.lifecycle.loaded();
+        } else if (api.loaded) {
+          void api.loaded();
+        } else {
+          api.gameReady?.();
         }
       }
-    })();
+    } catch {
+      // Ignora fora do host oficial
+    }
+  }
 
-    return activeAdPromise;
+  function resetSession(): void {
+    gameplayActive = false;
+    lastScore = null;
+    lastLevel = null;
+    adNotice.value = null;
+  }
+
+  function setGameplayActive(active: boolean): void {
+    const api = sdk();
+    if (disposed || !api || gameplayActive === active) return;
+    gameplayActive = active;
+
+    try {
+      if (active) {
+        api.gameplayStart?.();
+        api.lifecycle?.gameStart?.();
+        api.gameAction?.();
+      } else {
+        api.gameplayStop?.();
+      }
+    } catch {
+      // Ignora fora do host oficial
+    }
+  }
+
+  function syncProgress(level: number, score: number): void {
+    const api = sdk();
+    if (disposed || !api) return;
+
+    try {
+      const cleanLevel = Math.floor(level);
+      if (Number.isFinite(cleanLevel) && cleanLevel !== lastLevel) {
+        lastLevel = cleanLevel;
+        api.updateLevel?.(cleanLevel);
+      }
+
+      const cleanScore = Math.floor(score);
+      if (Number.isFinite(cleanScore) && cleanScore !== lastScore) {
+        lastScore = cleanScore;
+        api.updateScore?.(cleanScore);
+      }
+    } catch {
+      // Ignora fora do host oficial
+    }
+  }
+
+  function happyMoment(type = 'level_complete'): void {
+    const api = sdk();
+    if (disposed || !api) return;
+
+    const now = Date.now();
+    if (now - lastHappyMomentAt < happyMomentCooldownMs) return;
+    lastHappyMomentAt = now;
+
+    try {
+      api.happyMoment?.(type);
+    } catch {
+      // Ignora fora do host oficial
+    }
+  }
+
+  async function runAdLifecycle<T>(
+    runner: (api: GamePixSdkApi) => Promise<unknown> | unknown,
+    onResult: (raw: unknown) => T,
+  ): Promise<T> {
+    const api = sdk();
+    if (disposed || !api) return onResult(null);
+
+    if (activeAdPromise) {
+      const raw = await activeAdPromise;
+      return onResult(raw);
+    }
+
+    isShowingAd.value = true;
+    const wasGameplayActive = gameplayActive;
+    setGameplayActive(false);
+    options.onPauseForAd?.();
+    options.onAdMute?.(true);
+
+    const promise = withTimeout(
+      Promise.resolve().then(() => runner(api)),
+      adTimeoutMs,
+    );
+    activeAdPromise = promise;
+
+    try {
+      const raw = await promise;
+      return onResult(raw);
+    } finally {
+      activeAdPromise = null;
+      options.onAdMute?.(false);
+      if (!disposed) {
+        options.onResumeAfterAd?.();
+        isShowingAd.value = false;
+        if (wasGameplayActive) {
+          setGameplayActive(true);
+        }
+      }
+    }
+  }
+
+  async function showInterstitial(force = false): Promise<boolean> {
+    const api = sdk();
+    const adFn = api?.ads?.interstitial ?? api?.interstitialAd;
+    const adCtx = api?.ads?.interstitial ? api.ads : api;
+    if (disposed || !api || !adFn || isShowingAd.value) {
+      log('Interstitial ignorado (sem SDK/método ou já exibindo)');
+      return false;
+    }
+
+    const now = Date.now();
+    if (!force && now - lastInterstitialAt < interstitialCooldownMs) {
+      log('Interstitial em cooldown');
+      return false;
+    }
+
+    const shown = await runAdLifecycle(
+      () => adFn.call(adCtx),
+      (raw) => {
+        log('Resultado interstitial:', raw);
+        if (raw === null || raw === undefined) return false;
+        if (typeof raw === 'object') {
+          const rec = raw as GamePixRewardResult;
+          if (typeof rec.success === 'boolean') return rec.success;
+          if (typeof rec.reward === 'boolean') return rec.reward;
+          return false;
+        }
+        return Boolean(raw);
+      },
+    );
+
+    if (shown) {
+      lastInterstitialAt = Date.now();
+    }
+    return shown;
+  }
+
+  async function showRewarded(): Promise<boolean> {
+    const api = sdk();
+    const adFn = api?.ads?.reward ?? api?.rewardAd;
+    const adCtx = api?.ads?.reward ? api.ads : api;
+    if (disposed || !api || !adFn || isShowingAd.value) {
+      log('Rewarded ignorado (sem SDK/método ou já exibindo)');
+      adNotice.value = 'not_ready';
+      return false;
+    }
+
+    const now = Date.now();
+    if (now - lastRewardedAttemptAt < rewardedCooldownMs) {
+      log('Rewarded em cooldown');
+      adNotice.value = 'cooldown';
+      return false;
+    }
+    lastRewardedAttemptAt = now;
+    adNotice.value = null;
+
+    const granted = await runAdLifecycle(
+      () => adFn.call(adCtx),
+      (raw) => {
+        log('Resultado rewarded:', raw);
+        if (raw === null || raw === undefined) return false;
+        if (typeof raw === 'object') {
+          const rec = raw as GamePixRewardResult;
+          if (typeof rec.reward === 'boolean') return rec.reward;
+          if (typeof rec.success === 'boolean') return rec.success;
+          return false;
+        }
+        return Boolean(raw);
+      },
+    );
+
+    if (!granted && !disposed) {
+      adNotice.value = 'not_ready';
+    }
+    return granted;
   }
 
   function dispose(): void {
     disposed = true;
-    currentOnPause = undefined;
-    currentOnResume = undefined;
-    isReady.value = false;
-    isAdPlaying.value = false;
     activeAdPromise = null;
+    isShowingAd.value = false;
+    adNotice.value = null;
+    gameplayActive = false;
   }
 
   return {
-    isReady,
-    isAdPlaying,
-    reportLoading,
+    isShowingAd,
+    adNotice,
     init,
-    notifyGameStart,
-    notifyHappyMoment,
+    resetSession,
+    setGameplayActive,
+    syncProgress,
+    happyMoment,
     showInterstitial,
+    showRewarded,
     dispose,
   };
 }
