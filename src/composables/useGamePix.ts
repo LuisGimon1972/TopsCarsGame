@@ -18,20 +18,24 @@ export function useGamePix() {
   const isReady = ref(false);
   const isAdPlaying = ref(false);
   let activeAdPromise: Promise<void> | null = null;
+  let disposed = false;
 
   function init(gameId?: string): void {
-    if (typeof window === 'undefined') return;
+    if (disposed || typeof window === 'undefined') return;
+    const sdk = window.GamePix;
+    if (!sdk) return;
+
     try {
-      window.GamePix?.init?.(gameId ? { gameId } : undefined);
-      window.GamePix?.gameReady?.();
+      sdk.init?.(gameId ? { gameId } : undefined);
+      sdk.gameReady?.();
       isReady.value = true;
     } catch {
-      // Não quebra o jogo se o SDK não estiver presente fora do portal
+      // Não quebra o jogo se o SDK falhar fora do portal
     }
   }
 
   function notifyHappyMoment(): void {
-    if (!isReady.value) return;
+    if (disposed || !isReady.value || typeof window === 'undefined') return;
     try {
       window.GamePix?.happyMoment?.();
     } catch {
@@ -40,6 +44,7 @@ export function useGamePix() {
   }
 
   async function showInterstitial(onPause?: () => void, onResume?: () => void): Promise<void> {
+    if (disposed) return;
     if (activeAdPromise) return activeAdPromise;
     const fn = window.GamePix?.interstitialAd;
     if (!fn) return;
@@ -53,9 +58,10 @@ export function useGamePix() {
       } catch {
         // Evita travar a troca de nível se o SDK rejeitar a promise
       } finally {
+        activeAdPromise = null;
+        if (disposed) return;
         isAdPlaying.value = false;
         onResume?.();
-        activeAdPromise = null;
       }
     })();
 
@@ -63,6 +69,7 @@ export function useGamePix() {
   }
 
   function dispose(): void {
+    disposed = true;
     isReady.value = false;
     isAdPlaying.value = false;
     activeAdPromise = null;

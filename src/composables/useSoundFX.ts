@@ -13,7 +13,7 @@ export interface EngineSoundTelemetry {
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private muted = false;
-  private adSuspended = false;
+  private adMuted = false;
 
   // Continuous engine audio nodes
   private engineMainOsc: OscillatorNode | null = null;
@@ -28,11 +28,6 @@ class SoundEngine {
     this.muted = value;
     if (this.muted) {
       this.stopEngine();
-      if (this.ctx && this.ctx.state === 'running') {
-        void this.ctx.suspend().catch(() => {});
-      }
-    } else if (!this.adSuspended && this.ctx && this.ctx.state === 'suspended') {
-      void this.ctx.resume().catch(() => {});
     }
   }
 
@@ -40,23 +35,24 @@ class SoundEngine {
     return this.muted;
   }
 
-  public suspendForAd(): void {
-    this.adSuspended = true;
-    this.stopEngine();
-    if (this.ctx && this.ctx.state === 'running') {
-      void this.ctx.suspend().catch(() => {});
-    }
-  }
-
-  public resumeAfterAd(): void {
-    this.adSuspended = false;
-    if (!this.muted && this.ctx && this.ctx.state === 'suspended') {
+  public setAdMuted(value: boolean): void {
+    this.adMuted = value;
+    if (this.adMuted) {
+      this.stopEngine();
+      if (this.ctx && this.ctx.state === 'running') {
+        void this.ctx.suspend().catch(() => {});
+      }
+    } else if (!this.muted && this.ctx && this.ctx.state === 'suspended') {
       void this.ctx.resume().catch(() => {});
     }
   }
 
+  public isAdMuted(): boolean {
+    return this.adMuted;
+  }
+
   private ensureContext(): AudioContext | null {
-    if (this.muted || this.adSuspended || typeof window === 'undefined') return null;
+    if (this.muted || this.adMuted || typeof window === 'undefined') return null;
 
     const AudioCtx =
       window.AudioContext ||
@@ -81,14 +77,17 @@ class SoundEngine {
 
     const now = ctx.currentTime;
 
+    // Main oscillator (metallic engine growl)
     const mainOsc = ctx.createOscillator();
     mainOsc.type = 'sawtooth';
     mainOsc.frequency.setValueAtTime(52, now);
 
+    // Sub-bass oscillator (exhaust weight)
     const subOsc = ctx.createOscillator();
     subOsc.type = 'triangle';
     subOsc.frequency.setValueAtTime(26, now);
 
+    // Low-pass filter that opens up with RPM and throttle
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(220, now);
@@ -111,8 +110,11 @@ class SoundEngine {
     this.engineGain = gain;
   }
 
+  /**
+   * Updates continuous engine audio and dynamic sound effects on each game frame.
+   */
   public updateEngine(telemetry: EngineSoundTelemetry): void {
-    if (this.muted || this.adSuspended || !telemetry.active) {
+    if (this.muted || this.adMuted || !telemetry.active) {
       this.stopEngine();
       return;
     }
@@ -129,6 +131,7 @@ class SoundEngine {
     const safeMax = Math.max(1, telemetry.maxSpeed);
     const ratio = Math.max(0, Math.min(1.3, telemetry.speed / safeMax));
 
+    // Simulate 4 virtual gears so the engine sounds like a race car
     const gearCount = 4;
     const scaledGear = Math.min(gearCount - 0.001, ratio * gearCount);
     const gearIndex = Math.floor(scaledGear);
@@ -145,6 +148,7 @@ class SoundEngine {
     );
     const targetSubFreq = targetMainFreq * 0.5;
 
+    // Filter cutoff and gain scale with throttle and speed
     const targetCutoff =
       180 + ratio * 620 + (telemetry.accelerating ? 260 : 0) + (telemetry.boosting ? 420 : 0);
 
@@ -159,6 +163,7 @@ class SoundEngine {
     this.engineFilter.frequency.setTargetAtTime(targetCutoff, now, 0.06);
     this.engineGain.gain.setTargetAtTime(targetVolume, now, 0.06);
 
+    // Periodic tire screech while drifting at high speed
     if (telemetry.drifting && telemetry.speed > 130) {
       const perfNow = performance.now();
       if (perfNow - this.lastSkidTimestamp > 140) {
@@ -173,7 +178,7 @@ class SoundEngine {
 
     if (this.engineGain) {
       try {
-        this.engineGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.02);
+        this.engineGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.04);
       } catch {
         // Ignore if the audio context is already closed
       }
@@ -264,7 +269,7 @@ class SoundEngine {
     const ctx = this.ensureContext();
     if (!ctx) return;
 
-    const freqs = [587.33, 880];
+    const freqs = [587.33, 880]; // D5 -> A5
     freqs.forEach((freq, i) => {
       const start = ctx.currentTime + i * 0.065;
       const osc = ctx.createOscillator();
@@ -313,7 +318,7 @@ class SoundEngine {
     const ctx = this.ensureContext();
     if (!ctx) return;
 
-    const notes = [523.25, 659.25, 783.99, 1046.5];
+    const notes = [523.25, 659.25, 783.99, 1046.5]; // C5, E5, G5, C6
     notes.forEach((freq, idx) => {
       const start = ctx.currentTime + idx * 0.09;
       const osc = ctx.createOscillator();
@@ -339,7 +344,7 @@ class SoundEngine {
     const ctx = this.ensureContext();
     if (!ctx) return;
 
-    const notes = [311.13, 277.18, 220];
+    const notes = [311.13, 277.18, 220]; // Eb4, Db4, A3
     notes.forEach((freq, idx) => {
       const start = ctx.currentTime + idx * 0.12;
       const osc = ctx.createOscillator();
@@ -361,7 +366,7 @@ class SoundEngine {
   }
 
   public dispose(): void {
-    this.adSuspended = false;
+    this.adMuted = false;
     this.stopEngine();
     if (this.engineMainOsc) {
       try {
@@ -407,11 +412,24 @@ export function useSoundFX() {
     engine.setMuted(muted.value);
   };
 
+  const setAdMuted = (value: boolean) => {
+    engine.setAdMuted(value);
+  };
+
+  const suspendForAd = () => {
+    engine.setAdMuted(true);
+  };
+
+  const resumeAfterAd = () => {
+    engine.setAdMuted(false);
+  };
+
   return {
     muted,
     toggleMute,
-    suspendForAd: () => engine.suspendForAd(),
-    resumeAfterAd: () => engine.resumeAfterAd(),
+    setAdMuted,
+    suspendForAd,
+    resumeAfterAd,
     updateEngineSound: (telemetry: EngineSoundTelemetry) => engine.updateEngine(telemetry),
     stopEngineSound: () => engine.stopEngine(),
     playBoost: () => engine.playBoost(),
