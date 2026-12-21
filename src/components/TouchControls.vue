@@ -159,6 +159,7 @@ function releaseAll(): void {
 }
 
 function onBarPointerDown(e: PointerEvent): void {
+  if (!props.enableKeyboard) return;
   const target = (e.target as HTMLElement | null)?.closest<HTMLButtonElement>('[data-action]');
   const action = target?.dataset.action as keyof DrivingInput | undefined;
   if (!action) return;
@@ -177,13 +178,13 @@ function onBarPointerMove(e: PointerEvent): void {
   const nextAction = btn?.dataset.action as keyof DrivingInput | undefined;
 
   if (nextAction !== prevAction) {
-    if (nextAction) {
+    if (nextAction && props.enableKeyboard) {
       activePointers.set(e.pointerId, nextAction);
     } else {
       activePointers.delete(e.pointerId);
     }
     syncAction(prevAction);
-    if (nextAction) {
+    if (nextAction && props.enableKeyboard) {
       syncAction(nextAction);
     }
   }
@@ -251,7 +252,7 @@ watch(
   () => props.enableKeyboard,
   (enabled) => {
     if (!enabled) {
-      releaseKeyboard();
+      releaseAll();
     }
   },
 );

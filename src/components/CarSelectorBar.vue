@@ -1,13 +1,14 @@
 <template>
-  <div class="car-selector-grid row q-col-gutter-xs">
+  <div class="car-selector-grid row q-col-gutter-xs select-none">
     <div v-for="car in CAR_LIST" :key="car.id" class="col-6 col-md-3">
       <q-card
         flat
         bordered
-        class="cursor-pointer full-height transition-generic car-card"
+        :aria-disabled="disabled ? 'true' : 'false'"
+        class="full-height transition-generic car-card"
         :class="[
           selectedCarId === car.id ? 'bg-amber-10 text-grey-10' : 'bg-dark text-white',
-          { 'car-card--disabled': disabled },
+          disabled ? 'car-card--disabled' : 'cursor-pointer',
         ]"
         @click="!disabled && emit('select', car.id)"
       >
@@ -59,6 +60,7 @@ const emit = defineEmits<{
 .car-card--disabled {
   opacity: 0.65;
   cursor: not-allowed;
+  pointer-events: none;
 }
 
 @media (max-height: 460px) {

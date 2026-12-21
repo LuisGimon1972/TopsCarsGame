@@ -51,7 +51,14 @@
       <q-separator dark />
 
       <q-card-actions class="modal-actions">
-        <q-btn flat color="grey-4" label="Garage / Car" class="modal-btn" @click="onBackToGarage" />
+        <q-btn
+          flat
+          color="grey-4"
+          label="Garage / Car"
+          class="modal-btn"
+          :disable="isAdPlaying"
+          @click="onBackToGarage"
+        />
 
         <q-btn
           v-if="!result.passed"
@@ -61,6 +68,7 @@
           icon="replay"
           label="Try Again"
           unelevated
+          :disable="isAdPlaying"
           @click="onRetry"
         />
 
@@ -72,6 +80,7 @@
           icon="sports_score"
           label="Next Test"
           unelevated
+          :disable="isAdPlaying"
           @click="onGoToRace"
         />
       </q-card-actions>
@@ -88,9 +97,11 @@ const props = withDefaults(
     modelValue: boolean;
     result: TestTrackResult | null;
     isFinalLevel?: boolean;
+    isAdPlaying?: boolean;
   }>(),
   {
     isFinalLevel: false,
+    isAdPlaying: false,
   },
 );
 
@@ -123,141 +134,25 @@ const failureText = computed(() => {
 });
 
 function closeModal(): void {
+  if (props.isAdPlaying) return;
   emit('update:modelValue', false);
 }
 
 function onBackToGarage(): void {
+  if (props.isAdPlaying) return;
   closeModal();
   emit('back-to-garage');
 }
 
 function onRetry(): void {
+  if (props.isAdPlaying) return;
   closeModal();
   emit('retry');
 }
 
 function onGoToRace(): void {
+  if (props.isAdPlaying) return;
   closeModal();
   emit('go-to-race');
 }
 </script>
-
-<style scoped>
-.result-card {
-  width: min(92vw, 460px);
-  max-width: 460px;
-  max-height: 90dvh;
-  display: flex;
-  flex-direction: column;
-  border-radius: 12px;
-}
-
-.modal-header {
-  padding: 14px 16px;
-}
-
-.modal-status-icon {
-  font-size: 32px;
-  flex-shrink: 0;
-}
-
-.modal-title {
-  font-size: clamp(1.05rem, 3.5vw, 1.25rem);
-  line-height: 1.25;
-}
-
-.modal-body {
-  padding: 14px 16px;
-  overflow-y: auto;
-  flex: 1;
-}
-
-.result-list {
-  margin-top: 12px;
-}
-
-.result-item {
-  min-height: 42px;
-}
-
-.modal-actions {
-  padding: 12px 16px;
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.action-btn {
-  border-radius: 8px;
-}
-
-@media (max-width: 599.98px) {
-  .result-card {
-    width: calc(100vw - 24px);
-  }
-
-  .modal-header {
-    padding: 12px 14px;
-  }
-
-  .modal-status-icon {
-    font-size: 26px;
-  }
-
-  .modal-body {
-    padding: 12px 14px;
-  }
-
-  .result-item {
-    min-height: 38px;
-    padding: 6px 12px;
-    font-size: 0.9rem;
-  }
-
-  .modal-actions {
-    padding: 10px 14px 12px;
-    flex-direction: column-reverse;
-    align-items: stretch;
-  }
-
-  .modal-btn {
-    width: 100%;
-    min-height: 40px;
-  }
-}
-
-@media (max-height: 540px) and (orientation: landscape) {
-  .result-card {
-    max-height: 94dvh;
-  }
-
-  .modal-header {
-    padding: 8px 14px;
-  }
-
-  .modal-body {
-    padding: 8px 14px;
-  }
-
-  .result-list {
-    margin-top: 6px;
-  }
-
-  .result-item {
-    min-height: 32px;
-    padding: 4px 12px;
-  }
-
-  .modal-actions {
-    padding: 8px 14px;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    justify-content: flex-end;
-  }
-
-  .modal-btn {
-    width: auto;
-    min-height: 34px;
-  }
-}
-</style>

@@ -35,7 +35,7 @@
       <div class="section-gap">
         <CarSelectorBar
           :selected-car-id="selectedCarId"
-          :disabled="testTrack.status.value === 'running'"
+          :disabled="testTrack.status.value === 'running' || gamePix.isAdPlaying.value"
           @select="handleSelectCar"
         />
       </div>
@@ -142,13 +142,16 @@
         <div v-else class="canvas-wrapper relative-position flex flex-center">
           <canvas ref="canvasRef" width="960" height="540" class="track-canvas" />
 
-          <q-inner-loading :showing="loadingAtlases">
+          <q-inner-loading :showing="loadingAtlases || gamePix.isAdPlaying.value">
             <q-spinner-gears size="48px" color="amber-5" />
           </q-inner-loading>
         </div>
 
         <div class="touch-controls-wrapper">
-          <TouchControls @input-change="handleTouchInput" />
+          <TouchControls
+            :enable-keyboard="testTrack.status.value === 'running' && !gamePix.isAdPlaying.value"
+            @input-change="handleTouchInput"
+          />
         </div>
       </q-card>
 
@@ -170,6 +173,7 @@ import CarSelectorBar from '../components/CarSelectorBar.vue';
 import TestTrackHud from '../components/TestTrackHud.vue';
 import TestTrackResultModal from '../components/TestTrackResultModal.vue';
 import TouchControls from '../components/TouchControls.vue';
+import { useGamePix } from '../composables/useGamePix';
 import { useGameStorage } from '../composables/useGameStorage';
 import { useSoundFX } from '../composables/useSoundFX';
 import { useTestTrack, type TrackLevel } from '../composables/useTestTrack';
@@ -184,6 +188,7 @@ import type { TestTrackConfig } from '../types/testTrack.types';
 
 type LevelNumber = TrackLevel;
 
+const GAMEPIX_GAME_ID = import.meta.env.VITE_GAMEPIX_GAME_ID as string | undefined;
 const allCars = Object.values(CARS_CONFIG);
 
 function getDefaultPlayerCarId(): CarId {
@@ -223,10 +228,12 @@ const atlasesRef = ref<LoadedAtlases | null>(null);
 
 let loopInstance: TestTrackLoop | null = null;
 let level3CelebrationTriggered = false;
+let happyMomentSentForRun = false;
 let isUnmounted = false;
 
 const { getStageProgress } = useGameStorage();
 const soundFX = useSoundFX();
+const gamePix = useGamePix();
 const testTrack = useTestTrack(activeTrackConfig.value, isLevel2.value);
 
 const hudCheckpointsTotal = computed(() => {
@@ -254,6 +261,17 @@ function resetDrivingInput(): void {
   drivingInput.boost = false;
 }
 
+function pauseGameplayForAd(): void {
+  resetDrivingInput();
+  soundFX.stopEngineSound();
+  loopInstance?.stop();
+}
+
+function resumeGameplayAfterAd(): void {
+  if (isUnmounted || !loopInstance) return;
+  loopInstance.start();
+}
+
 function clearVictoryEffects(): void {
   level3CelebrationTriggered = false;
 }
@@ -279,7 +297,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 function handleKeyChange(e: KeyboardEvent, pressed: boolean): void {
-  if (isEditableTarget(e.target)) return;
+  if (gamePix.isAdPlaying.value || isEditableTarget(e.target)) return;
 
   const key = e.key.toLowerCase();
   let matchedGameKey = true;
@@ -308,6 +326,7 @@ const onKeyUp = (e: KeyboardEvent) => handleKeyChange(e, false);
 const onWindowBlur = () => resetDrivingInput();
 
 function handleTouchInput(patch: Partial<DrivingInput>): void {
+  if (gamePix.isAdPlaying.value) return;
   Object.assign(drivingInput, patch);
 }
 
@@ -328,6 +347,7 @@ function mountTrackLoop(): void {
     getObstacles: () => testTrack.obstacles.value,
     getLevel: () => currentLevel.value,
     onTickTimer: (deltaMs) => {
+      if (gamePix.isAdPlaying.value) return;
       testTrack.tickTimer(deltaMs, selectedCarId.value);
       openResultIfFinished();
     },
@@ -363,6 +383,7 @@ function mountTrackLoop(): void {
 
 function applyLevel(level: LevelNumber): void {
   clearVictoryEffects();
+  happyMomentSentForRun = false;
   resetDrivingInput();
   currentLevel.value = level;
   syncTrackLevel(level);
@@ -373,12 +394,16 @@ function applyLevel(level: LevelNumber): void {
   loopInstance?.resetCar();
 }
 
-function handleRestartFullGame(): void {
+async function handleRestartFullGame(): Promise<void> {
+  if (gamePix.isAdPlaying.value) return;
+  await gamePix.showInterstitial(pauseGameplayForAd, resumeGameplayAfterAd);
   applyLevel(1);
 }
 
 function handleStartTest(): void {
+  if (gamePix.isAdPlaying.value) return;
   clearVictoryEffects();
+  happyMomentSentForRun = false;
   resetDrivingInput();
   syncTrackLevel(currentLevel.value);
   resultModalOpen.value = false;
@@ -392,8 +417,9 @@ function handleRestartTest(): void {
 }
 
 function handleSelectCar(carId: CarId): void {
-  if (testTrack.status.value === 'running') return;
+  if (testTrack.status.value === 'running' || gamePix.isAdPlaying.value) return;
   clearVictoryEffects();
+  happyMomentSentForRun = false;
   resetDrivingInput();
   selectedCarId.value = carId;
   soundFX.stopEngineSound();
@@ -401,17 +427,19 @@ function handleSelectCar(carId: CarId): void {
   testTrack.resetTrackState();
 }
 
-function handleGoToNextLevel(): void {
+async function handleGoToNextLevel(): Promise<void> {
+  if (gamePix.isAdPlaying.value) return;
   clearVictoryEffects();
   resetDrivingInput();
   resultModalOpen.value = false;
-  soundFX.stopEngineSound();
+  await gamePix.showInterstitial(pauseGameplayForAd, resumeGameplayAfterAd);
   const nextLevel: LevelNumber = currentLevel.value === 1 ? 2 : currentLevel.value === 2 ? 3 : 1;
   applyLevel(nextLevel);
 }
 
 function handleBackToGarage(): void {
   clearVictoryEffects();
+  happyMomentSentForRun = false;
   resetDrivingInput();
   resultModalOpen.value = false;
   soundFX.stopEngineSound();
@@ -426,6 +454,11 @@ function openResultIfFinished(): void {
   ) {
     resetDrivingInput();
     soundFX.stopEngineSound();
+
+    if (testTrack.status.value === 'passed' && !happyMomentSentForRun) {
+      happyMomentSentForRun = true;
+      gamePix.notifyHappyMoment();
+    }
 
     if (currentLevel.value === 3) {
       resultModalOpen.value = false;
@@ -483,6 +516,7 @@ onMounted(async () => {
     if (isUnmounted) return;
     atlasesRef.value = atlases;
     mountTrackLoop();
+    gamePix.init(GAMEPIX_GAME_ID);
   } catch (err) {
     if (!isUnmounted) {
       loadError.value = err instanceof Error ? err.message : 'Failed to load game atlases.';
@@ -505,6 +539,7 @@ onBeforeUnmount(() => {
   loopInstance = null;
   soundFX.stopEngineSound();
   soundFX.dispose();
+  gamePix.dispose();
 });
 </script>
 

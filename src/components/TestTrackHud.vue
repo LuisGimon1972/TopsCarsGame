@@ -52,6 +52,7 @@
           icon="play_arrow"
           label="Start Test"
           unelevated
+          :disable="isAdPlaying"
           @click="emit('start')"
         />
 
@@ -64,6 +65,7 @@
           :icon="hasVictory ? 'play_circle' : 'replay'"
           :label="hasVictory ? 'Play Again' : 'Restart'"
           unelevated
+          :disable="isAdPlaying"
           @click="handleRestartClick"
         />
 
@@ -74,6 +76,7 @@
           class="mute-btn"
           color="grey-3"
           :icon="muted ? 'volume_off' : 'volume_up'"
+          :disable="isAdPlaying"
           @click="emit('toggleMute')"
         >
           <q-tooltip>{{ muted ? 'Unmute' : 'Mute' }}</q-tooltip>
@@ -101,6 +104,7 @@ const props = withDefaults(
     level?: 1 | 2 | 3;
     status: TestTrackStatus;
     isVictory?: boolean;
+    isAdPlaying?: boolean;
     elapsedTimeMs: number;
     targetTimeMs: number;
     collisions: number;
@@ -112,6 +116,7 @@ const props = withDefaults(
   {
     level: 1,
     isVictory: false,
+    isAdPlaying: false,
   },
 );
 
@@ -144,7 +149,7 @@ const hasVictory = computed(() => {
 });
 
 function handleRestartClick(): void {
-  if (isRestarting.value) return;
+  if (props.isAdPlaying || isRestarting.value) return;
   isRestarting.value = true;
 
   try {
@@ -167,107 +172,3 @@ const timeProgress = computed(() => {
 
 const isTimeCritical = computed(() => timeProgress.value > 0.8);
 </script>
-
-<style scoped>
-.hud-card {
-  padding: 8px 12px;
-}
-
-.hud-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 14px;
-}
-
-.hud-metric {
-  min-width: 0;
-}
-
-.hud-label-row {
-  flex-wrap: nowrap;
-}
-
-.hud-label {
-  font-size: 0.7rem;
-  line-height: 1.15;
-  letter-spacing: 0.03em;
-  white-space: nowrap;
-}
-
-.hud-badge {
-  font-size: 0.62rem;
-  padding: 1px 5px;
-}
-
-.hud-value {
-  font-size: clamp(0.95rem, 2vw, 1.2rem);
-  line-height: 1.25;
-  white-space: nowrap;
-}
-
-.hud-target {
-  font-size: 0.75rem;
-  font-weight: 400;
-}
-
-.hud-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
-}
-
-.action-btn {
-  border-radius: 8px;
-  padding: 4px 12px;
-  white-space: nowrap;
-}
-
-.mute-btn {
-  flex-shrink: 0;
-}
-
-.hud-progress {
-  margin-top: 6px;
-}
-
-@media (max-height: 440px) {
-  .hud-card {
-    padding: 4px 8px;
-  }
-
-  .hud-row {
-    flex-wrap: nowrap;
-    gap: 4px 10px;
-  }
-
-  .hud-label {
-    font-size: 0.6rem;
-  }
-
-  .hud-badge {
-    display: none;
-  }
-
-  .hud-value {
-    font-size: 0.85rem;
-    line-height: 1.15;
-  }
-
-  .hud-target {
-    display: none;
-  }
-
-  .action-btn {
-    min-height: 28px;
-    padding: 2px 10px;
-    font-size: 0.78rem;
-  }
-
-  .hud-progress {
-    margin-top: 4px;
-  }
-}
-</style>

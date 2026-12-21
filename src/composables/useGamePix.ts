@@ -1,0 +1,79 @@
+import { ref } from 'vue';
+
+declare global {
+  interface Window {
+    GamePix?: {
+      init?: (config?: Record<string, unknown>) => void;
+      gameReady?: () => void;
+      happyMoment?: () => void;
+      interstitialAd?: () => Promise<unknown> | unknown;
+      rewardedAd?: () => Promise<{ reward?: boolean } | unknown> | unknown;
+      pause?: () => void;
+      resume?: () => void;
+    };
+  }
+}
+
+export function useGamePix() {
+  const isReady = ref(false);
+  const isAdPlaying = ref(false);
+  let activeAdPromise: Promise<void> | null = null;
+
+  function init(gameId?: string): void {
+    if (typeof window === 'undefined') return;
+    try {
+      window.GamePix?.init?.(gameId ? { gameId } : undefined);
+      window.GamePix?.gameReady?.();
+      isReady.value = true;
+    } catch {
+      // Não quebra o jogo se o SDK não estiver presente fora do portal
+    }
+  }
+
+  function notifyHappyMoment(): void {
+    if (!isReady.value) return;
+    try {
+      window.GamePix?.happyMoment?.();
+    } catch {
+      // Ignora falhas silenciosas fora do iframe oficial
+    }
+  }
+
+  async function showInterstitial(onPause?: () => void, onResume?: () => void): Promise<void> {
+    if (activeAdPromise) return activeAdPromise;
+    const fn = window.GamePix?.interstitialAd;
+    if (!fn) return;
+
+    isAdPlaying.value = true;
+    onPause?.();
+
+    activeAdPromise = (async () => {
+      try {
+        await fn();
+      } catch {
+        // Evita travar a troca de nível se o SDK rejeitar a promise
+      } finally {
+        isAdPlaying.value = false;
+        onResume?.();
+        activeAdPromise = null;
+      }
+    })();
+
+    return activeAdPromise;
+  }
+
+  function dispose(): void {
+    isReady.value = false;
+    isAdPlaying.value = false;
+    activeAdPromise = null;
+  }
+
+  return {
+    isReady,
+    isAdPlaying,
+    init,
+    notifyHappyMoment,
+    showInterstitial,
+    dispose,
+  };
+}

@@ -25,10 +25,12 @@ function updateViewportMode(): void {
 onMounted(() => {
   updateViewportMode();
   window.addEventListener('resize', updateViewportMode);
+  window.addEventListener('orientationchange', updateViewportMode);
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', updateViewportMode);
+  window.removeEventListener('orientationchange', updateViewportMode);
 });
 </script>
 
@@ -37,6 +39,8 @@ onBeforeUnmount(() => {
 .game-page-container {
   width: 100%;
   height: 100%;
+  max-height: 100dvh;
+  min-height: 0;
   overflow: hidden;
 }
 </style>
