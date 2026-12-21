@@ -278,6 +278,22 @@ function resumeGameplayAfterAd(): void {
   loopInstance.start();
 }
 
+async function initGamePixSdk(): Promise<void> {
+  const sdk = gamePix as typeof gamePix & {
+    init: (
+      gameId?: string,
+      onHostPause?: () => void,
+      onHostResume?: () => void,
+    ) => Promise<void> | void;
+  };
+  await sdk.init(GAMEPIX_GAME_ID, pauseGameplayForAd, resumeGameplayAfterAd);
+}
+
+function notifyGamePixStart(): void {
+  const sdk = gamePix as typeof gamePix & { notifyGameStart?: () => void };
+  sdk.notifyGameStart?.();
+}
+
 async function showLevelStartAdIfAllowed(): Promise<void> {
   if (gamePix.isAdPlaying.value) return;
   const now = Date.now();
@@ -437,6 +453,7 @@ async function handleStartTest(): Promise<void> {
   soundFX.stopEngineSound();
   loopInstance?.resetCar();
   testTrack.startTestTrack(activeTrackConfig.value);
+  notifyGamePixStart();
 }
 
 function handleRestartTest(): void {
@@ -480,7 +497,7 @@ function openResultIfFinished(): void {
 
     if (testTrack.status.value === 'passed' && !happyMomentSentForRun) {
       happyMomentSentForRun = true;
-      gamePix.notifyHappyMoment();
+      gamePix.notifyHappyMoment('level_complete');
     }
 
     if (currentLevel.value === 3) {
@@ -539,7 +556,7 @@ onMounted(async () => {
     if (isUnmounted) return;
     atlasesRef.value = atlases;
     mountTrackLoop();
-    gamePix.init(GAMEPIX_GAME_ID);
+    await initGamePixSdk();
   } catch (err) {
     if (!isUnmounted) {
       loadError.value = err instanceof Error ? err.message : 'Failed to load game atlases.';
