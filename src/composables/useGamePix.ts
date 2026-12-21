@@ -87,12 +87,14 @@ export function useGamePix(options: UseGamePixOptions = {}) {
   let disposed = false;
   let loadedSent = false;
   let gameplayActive = false;
+  let lastProgressSent = 100;
   let lastScore: number | null = null;
   let lastLevel: number | null = null;
   let lastInterstitialAt = 0;
   let lastRewardedAttemptAt = 0;
   let lastHappyMomentAt = 0;
   let activeAdPromise: Promise<unknown> | null = null;
+  let waitTimer: number | null = null;
 
   function log(msg: string, extra?: unknown): void {
     if (!debug || typeof console === 'undefined') return;
@@ -109,31 +111,74 @@ export function useGamePix(options: UseGamePixOptions = {}) {
     }
   }
 
-  function init(progress = 100): void {
-    disposed = false;
-    const api = sdk();
-    if (!api) {
-      log('SDK não encontrado no init');
-      return;
+  function clearWaitTimer(): void {
+    if (waitTimer !== null && typeof window !== 'undefined') {
+      window.clearInterval(waitTimer);
+      waitTimer = null;
     }
+  }
 
-    const clamped = Math.max(0, Math.min(100, Math.round(progress)));
+  function flushPendingSdk(api: GamePixSdkApi): void {
+    if (disposed) return;
+
     try {
-      api.gameLoading?.(clamped);
-      api.lifecycle?.loading?.(clamped);
+      api.gameLoading?.(lastProgressSent);
+      api.lifecycle?.loading?.(lastProgressSent);
 
       if (!loadedSent) {
         loadedSent = true;
-        if (api.lifecycle?.loaded) {
-          void api.lifecycle.loaded();
-        } else if (api.loaded) {
+        if (api.loaded) {
           void api.loaded();
+        } else if (api.lifecycle?.loaded) {
+          void api.lifecycle.loaded();
         } else {
           api.gameReady?.();
         }
       }
+
+      if (gameplayActive) {
+        api.gameplayStart?.();
+        api.lifecycle?.gameStart?.();
+      }
+
+      if (lastLevel !== null) {
+        api.updateLevel?.(lastLevel);
+      }
+
+      if (lastScore !== null) {
+        api.updateScore?.(lastScore);
+      }
     } catch {
       // Ignora fora do host oficial
+    }
+  }
+
+  function init(progress = 100): void {
+    disposed = false;
+    const clamped = Math.max(0, Math.min(100, Math.round(progress)));
+    lastProgressSent = clamped;
+
+    const api = sdk();
+    if (api) {
+      flushPendingSdk(api);
+      return;
+    }
+
+    log('SDK não encontrado no init; aguardando injeção no iframe');
+    if (typeof window !== 'undefined' && waitTimer === null) {
+      let attempts = 0;
+      waitTimer = window.setInterval(() => {
+        attempts += 1;
+        const found = sdk();
+        if (found) {
+          flushPendingSdk(found);
+          clearWaitTimer();
+          return;
+        }
+        if (attempts >= 40) {
+          clearWaitTimer();
+        }
+      }, 250);
     }
   }
 
@@ -146,8 +191,10 @@ export function useGamePix(options: UseGamePixOptions = {}) {
 
   function setGameplayActive(active: boolean): void {
     const api = sdk();
-    if (disposed || !api || gameplayActive === active) return;
+    if (disposed || gameplayActive === active) return;
     gameplayActive = active;
+
+    if (!api) return;
 
     try {
       if (active) {
@@ -164,18 +211,24 @@ export function useGamePix(options: UseGamePixOptions = {}) {
 
   function syncProgress(level: number, score: number): void {
     const api = sdk();
-    if (disposed || !api) return;
+    if (disposed) return;
+
+    const cleanLevel = Math.floor(level);
+    const cleanScore = Math.floor(score);
+
+    const levelChanged = Number.isFinite(cleanLevel) && cleanLevel !== lastLevel;
+    const scoreChanged = Number.isFinite(cleanScore) && cleanScore !== lastScore;
+
+    if (levelChanged) lastLevel = cleanLevel;
+    if (scoreChanged) lastScore = cleanScore;
+
+    if (!api) return;
 
     try {
-      const cleanLevel = Math.floor(level);
-      if (Number.isFinite(cleanLevel) && cleanLevel !== lastLevel) {
-        lastLevel = cleanLevel;
+      if (levelChanged) {
         api.updateLevel?.(cleanLevel);
       }
-
-      const cleanScore = Math.floor(score);
-      if (Number.isFinite(cleanScore) && cleanScore !== lastScore) {
-        lastScore = cleanScore;
+      if (scoreChanged) {
         api.updateScore?.(cleanScore);
       }
     } catch {
@@ -240,8 +293,8 @@ export function useGamePix(options: UseGamePixOptions = {}) {
 
   async function showInterstitial(force = false): Promise<boolean> {
     const api = sdk();
-    const adFn = api?.ads?.interstitial ?? api?.interstitialAd;
-    const adCtx = api?.ads?.interstitial ? api.ads : api;
+    const adFn = api?.interstitialAd ?? api?.ads?.interstitial;
+    const adCtx = api?.interstitialAd ? api : api?.ads;
     if (disposed || !api || !adFn || isShowingAd.value) {
       log('Interstitial ignorado (sem SDK/método ou já exibindo)');
       return false;
@@ -257,12 +310,13 @@ export function useGamePix(options: UseGamePixOptions = {}) {
       () => adFn.call(adCtx),
       (raw) => {
         log('Resultado interstitial:', raw);
-        if (raw === null || raw === undefined) return false;
+        if (raw === null) return false;
+        if (raw === undefined) return true;
         if (typeof raw === 'object') {
           const rec = raw as GamePixRewardResult;
           if (typeof rec.success === 'boolean') return rec.success;
           if (typeof rec.reward === 'boolean') return rec.reward;
-          return false;
+          return true;
         }
         return Boolean(raw);
       },
@@ -276,8 +330,8 @@ export function useGamePix(options: UseGamePixOptions = {}) {
 
   async function showRewarded(): Promise<boolean> {
     const api = sdk();
-    const adFn = api?.ads?.reward ?? api?.rewardAd;
-    const adCtx = api?.ads?.reward ? api.ads : api;
+    const adFn = api?.rewardAd ?? api?.ads?.reward;
+    const adCtx = api?.rewardAd ? api : api?.ads;
     if (disposed || !api || !adFn || isShowingAd.value) {
       log('Rewarded ignorado (sem SDK/método ou já exibindo)');
       adNotice.value = 'not_ready';
@@ -316,6 +370,7 @@ export function useGamePix(options: UseGamePixOptions = {}) {
 
   function dispose(): void {
     disposed = true;
+    clearWaitTimer();
     activeAdPromise = null;
     isShowingAd.value = false;
     adNotice.value = null;

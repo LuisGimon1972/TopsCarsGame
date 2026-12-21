@@ -3,25 +3,23 @@
 
 import { defineConfig } from '#q-app/wrappers';
 
+const GAMEPIX_PRODUCT_DESCRIPTION =
+  'Test Cars Evolution — multi-level driving and test-track arcade game for GamePix.';
+
 export default defineConfig((ctx) => {
   const basePath = process.env.VITE_BASE_PATH || './';
 
   return {
-    // https://v2.quasar.dev/quasar-cli-vite/prefetch-feature
-    // preFetch: true,
-
-    // app boot file (/src/boot)
-    // --> boot files are part of "main.js"
-    // https://v2.quasar.dev/quasar-cli-vite/boot-files
     boot: [],
 
-    // https://v2.quasar.dev/quasar-cli-vite/quasar-config-file#css
     css: ['app.scss'],
 
-    // https://github.com/quasarframework/quasar/tree/dev/extras
     extras: ['roboto-font', 'material-icons'],
 
-    // Full list of options: https://v2.quasar.dev/quasar-cli-vite/quasar-config-file#build
+    htmlVariables: {
+      productDescription: GAMEPIX_PRODUCT_DESCRIPTION,
+    },
+
     build: {
       target: {
         browser: 'baseline-widely-available',
@@ -33,10 +31,10 @@ export default defineConfig((ctx) => {
         vueShim: true,
       },
 
-      vueRouterMode: 'hash', // available values: 'hash', 'history'
-
-      // Use './' for portable/itch.io/portal builds, or set VITE_BASE_PATH=/TestCarsWeb/ for subpath hosting
+      vueRouterMode: 'hash',
       publicPath: ctx.dev ? '/' : basePath,
+      polyfillModulePreload: true,
+      sourcemap: false,
 
       extendViteConf(viteConf) {
         viteConf.base = ctx.dev ? '/' : basePath;
@@ -50,15 +48,22 @@ export default defineConfig((ctx) => {
           },
           { server: false },
         ],
+        {
+          name: 'gamepix-relative-assets',
+          transformIndexHtml(html: string) {
+            return html
+              .replace(/(href|src)=(["']?)\/icons\//g, '$1=$2./icons/')
+              .replace(/(href|src)=(["']?)\/images\//g, '$1=$2./images/')
+              .replace(/(href|src)=(["']?)\/icocars\.ico/g, '$1=$2./icocars.ico');
+          },
+        },
       ],
     },
 
-    // Full list of options: https://v2.quasar.dev/quasar-cli-vite/quasar-config-file#devserver
     devServer: {
       open: true,
     },
 
-    // https://v2.quasar.dev/quasar-cli-vite/quasar-config-file#framework
     framework: {
       config: {},
       plugins: [],

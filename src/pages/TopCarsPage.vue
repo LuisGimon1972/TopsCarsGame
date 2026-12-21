@@ -423,10 +423,6 @@ async function handleRestartFullGame(): Promise<void> {
 async function handleStartTest(): Promise<void> {
   if (gamePix.isShowingAd.value) return;
 
-  if (testTrack.status.value === 'idle') {
-    await showLevelStartAdIfAllowed();
-  }
-
   clearVictoryEffects();
   happyMomentSentForRun = false;
   resetDrivingInput();
