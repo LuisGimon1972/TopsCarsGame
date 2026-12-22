@@ -261,15 +261,13 @@ export function useTestTrack(
     if (!allCheckpointsPassed.value) return;
 
     if (level.value === 2 || level.value === 3) {
-      // In extended levels, TestTrackLoop passes the extended finishZone coordinates
-      // once reached; validate radius when a car position is supplied.
       const distFromBaseFinish = Math.hypot(
         carX - currentCfg.finishZone.x,
         carY - currentCfg.finishZone.y,
       );
       const finishRadius = Math.max(currentCfg.finishZone.radius ?? 90, 95);
 
-      if (distFromBaseFinish <= finishRadius || allCheckpointsPassed.value) {
+      if (distFromBaseFinish <= finishRadius) {
         setExtendedCheckpointProgress(requiredCheckpointsCount.value, false);
         finishAttempt(carId, true, null);
       }

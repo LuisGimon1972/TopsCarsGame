@@ -1,12 +1,12 @@
 <template>
-  <div class="fullscreen bg-grey-10 text-white text-center q-pa-md flex flex-center">
+  <div class="fullscreen error-page bg-grey-10 text-white text-center q-pa-sm flex flex-center">
     <div>
       <div class="error-code text-weight-bold text-amber-4">404</div>
 
-      <div class="text-h5 text-grey-3 q-mt-sm">Track not found.</div>
+      <div class="text-h6 text-grey-3 q-mt-xs">Track not found.</div>
 
       <q-btn
-        class="q-mt-lg"
+        class="q-mt-md"
         color="amber-8"
         text-color="grey-10"
         unelevated
@@ -26,8 +26,12 @@ defineOptions({
 </script>
 
 <style scoped>
+.error-page {
+  overflow: hidden;
+}
+
 .error-code {
-  font-size: clamp(4rem, 22vh, 10rem);
+  font-size: clamp(3.5rem, 20vh, 9rem);
   line-height: 1;
   opacity: 0.85;
 }

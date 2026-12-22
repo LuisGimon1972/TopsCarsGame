@@ -2,8 +2,8 @@
   <q-layout view="lHh Lpr lFf" class="game-layout">
     <q-header v-if="!isCompactIframe" elevated class="bg-primary text-white">
       <q-toolbar>
-        <q-toolbar-title>Test Cars Evolution</q-toolbar-title>
-        <div>Dev. Luis Manuel Gimón</div>
+        <q-toolbar-title class="ellipsis">Test Cars Evolution</q-toolbar-title>
+        <div class="text-caption ellipsis">Dev. Luis Manuel Gimón</div>
       </q-toolbar>
     </q-header>
 
@@ -18,8 +18,18 @@ import { onBeforeUnmount, onMounted, ref } from 'vue';
 
 const isCompactIframe = ref(false);
 
+function isEmbeddedInIframe(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
 function updateViewportMode(): void {
-  isCompactIframe.value = window.innerHeight <= 500;
+  if (typeof window === 'undefined') return;
+  isCompactIframe.value = isEmbeddedInIframe() || window.innerHeight <= 500;
 }
 
 onMounted(() => {
@@ -41,6 +51,7 @@ onBeforeUnmount(() => {
   height: 100%;
   max-height: 100dvh;
   min-height: 0;
+  min-width: 0;
   overflow: hidden;
 }
 </style>

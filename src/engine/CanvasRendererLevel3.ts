@@ -179,35 +179,45 @@ function resolveTwoLevel3Obstacles(
   const baseFirst = existingObstacles[0];
   const baseSecond = existingObstacles[1] ?? existingObstacles[0];
 
-  const firstObstacle: TrackObstacle = baseFirst
-    ? ({
-        ...baseFirst,
-        x: midPoint.x,
-        y: midPoint.y,
-        width: baseFirst.width || 48,
-        height: baseFirst.height || 54,
-      } as TrackObstacle)
-    : ({
-        x: midPoint.x,
-        y: midPoint.y,
-        width: 48,
-        height: 54,
-      } as TrackObstacle);
+  const firstObstacle: TrackObstacle =
+    baseFirst !== undefined
+      ? {
+          ...baseFirst,
+          x: midPoint.x,
+          y: midPoint.y,
+          width: baseFirst.width || 48,
+          height: baseFirst.height || 54,
+        }
+      : {
+          id: 'obs-1',
+          x: midPoint.x,
+          y: midPoint.y,
+          width: 48,
+          height: 54,
+          type: 'cone',
+          sprite: { row: 2, col: 0 },
+          hitCooldownMs: 0,
+        };
 
-  const secondObstacle: TrackObstacle = baseSecond
-    ? ({
-        ...baseSecond,
-        x: nearEndPoint.x,
-        y: nearEndPoint.y,
-        width: baseSecond.width || 48,
-        height: baseSecond.height || 54,
-      } as TrackObstacle)
-    : ({
-        x: nearEndPoint.x,
-        y: nearEndPoint.y,
-        width: 48,
-        height: 54,
-      } as TrackObstacle);
+  const secondObstacle: TrackObstacle =
+    baseSecond !== undefined
+      ? {
+          ...baseSecond,
+          x: nearEndPoint.x,
+          y: nearEndPoint.y,
+          width: baseSecond.width || 48,
+          height: baseSecond.height || 54,
+        }
+      : {
+          id: 'obs-2',
+          x: nearEndPoint.x,
+          y: nearEndPoint.y,
+          width: 48,
+          height: 54,
+          type: 'cone',
+          sprite: { row: 2, col: 0 },
+          hitCooldownMs: 0,
+        };
 
   return [firstObstacle, secondObstacle];
 }

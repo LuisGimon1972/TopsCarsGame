@@ -5,26 +5,21 @@ export interface GamePixRewardResult {
   success?: boolean;
 }
 
+export type GamePixAdResult = boolean | void | GamePixRewardResult | Record<string, unknown>;
+
 export interface GamePixSdkApi {
   gameLoading?: (progress: number) => void;
-  loaded?: () => Promise<unknown> | unknown;
-  gameReady?: () => void;
-  gameAction?: () => void;
+  loaded?: () => Promise<GamePixAdResult> | GamePixAdResult;
   gameplayStart?: () => void;
   gameplayStop?: () => void;
   updateScore?: (score: number) => void;
   updateLevel?: (level: number) => void;
   happyMoment?: (type?: string) => void;
-  interstitialAd?: () => Promise<unknown> | unknown;
-  rewardAd?: () => Promise<unknown> | unknown;
-  lifecycle?: {
-    loading?: (progress: number) => void;
-    loaded?: () => Promise<unknown> | unknown;
-    gameStart?: () => void;
-  };
-  ads?: {
-    interstitial?: () => Promise<unknown> | unknown;
-    reward?: () => Promise<unknown> | unknown;
+  interstitialAd?: () => Promise<GamePixAdResult> | GamePixAdResult;
+  rewardAd?: () => Promise<GamePixAdResult> | GamePixAdResult;
+  events?: {
+    on?: (event: 'pause' | 'resume', callback: () => void) => void;
+    off?: (event: 'pause' | 'resume', callback: () => void) => void;
   };
 }
 
@@ -93,7 +88,7 @@ export function useGamePix(options: UseGamePixOptions = {}) {
   let lastInterstitialAt = 0;
   let lastRewardedAttemptAt = 0;
   let lastHappyMomentAt = 0;
-  let activeAdPromise: Promise<unknown> | null = null;
+  let activeAdPromise: Promise<GamePixAdResult | null> | null = null;
   let waitTimer: number | null = null;
 
   function log(msg: string, extra?: unknown): void {
@@ -123,22 +118,16 @@ export function useGamePix(options: UseGamePixOptions = {}) {
 
     try {
       api.gameLoading?.(lastProgressSent);
-      api.lifecycle?.loading?.(lastProgressSent);
 
       if (!loadedSent) {
         loadedSent = true;
         if (api.loaded) {
           void api.loaded();
-        } else if (api.lifecycle?.loaded) {
-          void api.lifecycle.loaded();
-        } else {
-          api.gameReady?.();
         }
       }
 
       if (gameplayActive) {
         api.gameplayStart?.();
-        api.lifecycle?.gameStart?.();
       }
 
       if (lastLevel !== null) {
@@ -199,8 +188,6 @@ export function useGamePix(options: UseGamePixOptions = {}) {
     try {
       if (active) {
         api.gameplayStart?.();
-        api.lifecycle?.gameStart?.();
-        api.gameAction?.();
       } else {
         api.gameplayStop?.();
       }
@@ -252,8 +239,8 @@ export function useGamePix(options: UseGamePixOptions = {}) {
   }
 
   async function runAdLifecycle<T>(
-    runner: (api: GamePixSdkApi) => Promise<unknown> | unknown,
-    onResult: (raw: unknown) => T,
+    runner: (api: GamePixSdkApi) => Promise<GamePixAdResult> | GamePixAdResult,
+    onResult: (raw: GamePixAdResult | null) => T,
   ): Promise<T> {
     const api = sdk();
     if (disposed || !api) return onResult(null);
@@ -266,8 +253,8 @@ export function useGamePix(options: UseGamePixOptions = {}) {
     isShowingAd.value = true;
     const wasGameplayActive = gameplayActive;
     setGameplayActive(false);
-    options.onPauseForAd?.();
     options.onAdMute?.(true);
+    options.onPauseForAd?.();
 
     const promise = withTimeout(
       Promise.resolve().then(() => runner(api)),
@@ -280,21 +267,24 @@ export function useGamePix(options: UseGamePixOptions = {}) {
       return onResult(raw);
     } finally {
       activeAdPromise = null;
-      options.onAdMute?.(false);
       if (!disposed) {
-        options.onResumeAfterAd?.();
         isShowingAd.value = false;
+        options.onResumeAfterAd?.();
+        if (typeof document === 'undefined' || !document.hidden) {
+          options.onAdMute?.(false);
+        }
         if (wasGameplayActive) {
           setGameplayActive(true);
         }
+      } else {
+        options.onAdMute?.(false);
       }
     }
   }
 
   async function showInterstitial(force = false): Promise<boolean> {
     const api = sdk();
-    const adFn = api?.interstitialAd ?? api?.ads?.interstitial;
-    const adCtx = api?.interstitialAd ? api : api?.ads;
+    const adFn = api?.interstitialAd;
     if (disposed || !api || !adFn || isShowingAd.value) {
       log('Interstitial ignorado (sem SDK/método ou já exibindo)');
       return false;
@@ -307,7 +297,7 @@ export function useGamePix(options: UseGamePixOptions = {}) {
     }
 
     const shown = await runAdLifecycle(
-      () => adFn.call(adCtx),
+      (sdkApi) => sdkApi.interstitialAd?.(),
       (raw) => {
         log('Resultado interstitial:', raw);
         if (raw === null) return false;
@@ -330,8 +320,7 @@ export function useGamePix(options: UseGamePixOptions = {}) {
 
   async function showRewarded(): Promise<boolean> {
     const api = sdk();
-    const adFn = api?.rewardAd ?? api?.ads?.reward;
-    const adCtx = api?.rewardAd ? api : api?.ads;
+    const adFn = api?.rewardAd;
     if (disposed || !api || !adFn || isShowingAd.value) {
       log('Rewarded ignorado (sem SDK/método ou já exibindo)');
       adNotice.value = 'not_ready';
@@ -348,7 +337,7 @@ export function useGamePix(options: UseGamePixOptions = {}) {
     adNotice.value = null;
 
     const granted = await runAdLifecycle(
-      () => adFn.call(adCtx),
+      (sdkApi) => sdkApi.rewardAd?.(),
       (raw) => {
         log('Resultado rewarded:', raw);
         if (raw === null || raw === undefined) return false;

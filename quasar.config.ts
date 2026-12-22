@@ -6,16 +6,24 @@ import { defineConfig } from '#q-app/wrappers';
 const GAMEPIX_PRODUCT_DESCRIPTION =
   'Test Cars Evolution — multi-level driving and test-track arcade game for GamePix.';
 
+const RELATIVE_ASSET_PREFIXES = ['icons', 'images', 'assets', 'fonts'] as const;
+
+function toRelativeGamePixHtml(html: string): string {
+  const prefixPattern = RELATIVE_ASSET_PREFIXES.join('|');
+  const folderRegex = new RegExp(`(href|src)=(["']?)\\/(${prefixPattern})\\/`, 'g');
+
+  return html
+    .replace(folderRegex, '$1=$2./$3/')
+    .replace(/(href|src)=(["']?)\/icocars\.ico/g, '$1=$2./icocars.ico');
+}
+
 export default defineConfig((ctx) => {
-  const basePath = process.env.VITE_BASE_PATH || './';
+  const publicBase = ctx.dev ? '/' : process.env.VITE_BASE_PATH?.trim() || './';
 
   return {
     boot: [],
-
     css: ['app.scss'],
-
     extras: ['roboto-font', 'material-icons'],
-
     htmlVariables: {
       productDescription: GAMEPIX_PRODUCT_DESCRIPTION,
     },
@@ -25,80 +33,42 @@ export default defineConfig((ctx) => {
         browser: 'baseline-widely-available',
         node: 'node22',
       },
-
       typescript: {
         strict: true,
         vueShim: true,
       },
-
       vueRouterMode: 'hash',
-      publicPath: ctx.dev ? '/' : basePath,
+      publicPath: publicBase,
       polyfillModulePreload: true,
       sourcemap: false,
 
       extendViteConf(viteConf) {
-        viteConf.base = ctx.dev ? '/' : basePath;
+        viteConf.base = publicBase;
       },
 
       vitePlugins: [
-        [
-          'vite-plugin-checker',
-          {
-            vueTsc: true,
-          },
-          { server: false },
-        ],
+        ['vite-plugin-checker', { vueTsc: true }, { server: false }],
         {
           name: 'gamepix-relative-assets',
-          transformIndexHtml(html: string) {
-            return html
-              .replace(/(href|src)=(["']?)\/icons\//g, '$1=$2./icons/')
-              .replace(/(href|src)=(["']?)\/images\//g, '$1=$2./images/')
-              .replace(/(href|src)=(["']?)\/icocars\.ico/g, '$1=$2./icocars.ico');
-          },
+          transformIndexHtml: toRelativeGamePixHtml,
         },
       ],
     },
 
-    devServer: {
-      open: true,
-    },
-
-    framework: {
-      config: {},
-      plugins: [],
-    },
-
+    devServer: { open: true },
+    framework: { config: {}, plugins: [] },
     animations: [],
-
-    ssr: {
-      prodPort: 3000,
-      middlewares: ['render'],
-      pwa: false,
-    },
-
-    pwa: {
-      workboxMode: 'GenerateSW',
-    },
-
+    ssr: { prodPort: 3000, middlewares: ['render'], pwa: false },
+    pwa: { workboxMode: 'GenerateSW' },
     cordova: {},
-
-    capacitor: {
-      hideSplashscreen: true,
-    },
-
+    capacitor: { hideSplashscreen: true },
     electron: {
       preloadScripts: ['electron-preload'],
       inspectPort: 5858,
       bundler: 'packager',
       packager: {},
-      builder: {
-        appId: 'testcarsevolution',
-      },
+      builder: { appId: 'testcarsevolution' },
     },
-
-    bex: {
-      extraScripts: [],
-    },
+    bex: { extraScripts: [] },
   };
 });

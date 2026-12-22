@@ -35,7 +35,7 @@
       <div class="section-gap">
         <CarSelectorBar
           :selected-car-id="selectedCarId"
-          :disabled="testTrack.status.value === 'running'"
+          :disabled="testTrack.status.value === 'running' || gamePix.isShowingAd.value"
           @select="handleSelectCar"
         />
       </div>
@@ -127,6 +127,7 @@
                 text-color="dark"
                 label="Try Again"
                 class="action-btn retry-btn q-px-sm"
+                :disable="gamePix.isShowingAd.value"
                 @click="handleRestartTest"
               />
             </div>
@@ -226,6 +227,7 @@ let loopInstance: TestTrackLoop | null = null;
 let level3CelebrationTriggered = false;
 let happyMomentSentForRun = false;
 let isUnmounted = false;
+let isTransitioningLevel = false;
 
 const { getStageProgress } = useGameStorage();
 const soundFX = useSoundFX();
@@ -265,7 +267,9 @@ function pauseGameplayForAd(): void {
 function resumeGameplayAfterAd(): void {
   if (isUnmounted || !loopInstance) return;
   soundFX.resumeAfterAd();
-  loopInstance.start();
+  if (!document.hidden) {
+    loopInstance.start();
+  }
 }
 
 const gamePix = useGamePix({
@@ -339,9 +343,28 @@ const onKeyDown = (e: KeyboardEvent) => handleKeyChange(e, true);
 const onKeyUp = (e: KeyboardEvent) => handleKeyChange(e, false);
 const onWindowBlur = () => resetDrivingInput();
 
+const onVisibilityChange = (): void => {
+  if (document.hidden) {
+    resetDrivingInput();
+    soundFX.stopEngineSound();
+    gamePix.setGameplayActive(false);
+    loopInstance?.stop();
+  } else if (!isUnmounted && !gamePix.isShowingAd.value) {
+    loopInstance?.start();
+    if (testTrack.status.value === 'running') {
+      gamePix.setGameplayActive(true);
+    }
+  }
+};
+
 function handleTouchInput(patch: Partial<DrivingInput>): void {
   if (gamePix.isShowingAd.value) return;
   Object.assign(drivingInput, patch);
+}
+
+function getResultScore(): number {
+  const res = testTrack.lastResult.value as { score?: number } | null;
+  return res?.score ?? 0;
 }
 
 function mountTrackLoop(): void {
@@ -361,10 +384,9 @@ function mountTrackLoop(): void {
     getObstacles: () => testTrack.obstacles.value,
     getLevel: () => currentLevel.value,
     onTickTimer: (deltaMs) => {
-      if (gamePix.isShowingAd.value) return;
+      if (gamePix.isShowingAd.value || document.hidden) return;
       testTrack.tickTimer(deltaMs, selectedCarId.value);
-      const res = testTrack.lastResult.value as { score?: number } | null;
-      gamePix.syncProgress(currentLevel.value, res?.score ?? 0);
+      gamePix.syncProgress(currentLevel.value, getResultScore());
       openResultIfFinished();
     },
     onCheckpointPass: (x, y) => {
@@ -394,24 +416,32 @@ function mountTrackLoop(): void {
   });
 
   loopInstance = loop;
-  loop.start();
+  if (!gamePix.isShowingAd.value && !document.hidden) {
+    loop.start();
+  }
 }
 
 async function applyLevel(level: LevelNumber, showAdBeforeStart = true): Promise<void> {
-  clearVictoryEffects();
-  happyMomentSentForRun = false;
-  resetDrivingInput();
-  currentLevel.value = level;
-  syncTrackLevel(level);
-  resultModalOpen.value = false;
-  soundFX.stopEngineSound();
-  gamePix.resetSession();
-  testTrack.resetTrackState(activeTrackConfig.value);
-  mountTrackLoop();
-  loopInstance?.resetCar();
+  if (isTransitioningLevel || gamePix.isShowingAd.value) return;
+  isTransitioningLevel = true;
 
-  if (showAdBeforeStart) {
-    await showLevelStartAdIfAllowed();
+  try {
+    clearVictoryEffects();
+    happyMomentSentForRun = false;
+    resetDrivingInput();
+    currentLevel.value = level;
+    resultModalOpen.value = false;
+    soundFX.stopEngineSound();
+    gamePix.resetSession();
+    testTrack.resetTrackState(activeTrackConfig.value);
+    mountTrackLoop();
+    loopInstance?.resetCar();
+
+    if (showAdBeforeStart) {
+      await showLevelStartAdIfAllowed();
+    }
+  } finally {
+    isTransitioningLevel = false;
   }
 }
 
@@ -420,8 +450,8 @@ async function handleRestartFullGame(): Promise<void> {
   await applyLevel(1, true);
 }
 
-async function handleStartTest(): Promise<void> {
-  if (gamePix.isShowingAd.value) return;
+function handleStartTest(): void {
+  if (gamePix.isShowingAd.value || isTransitioningLevel) return;
 
   clearVictoryEffects();
   happyMomentSentForRun = false;
@@ -436,7 +466,7 @@ async function handleStartTest(): Promise<void> {
 }
 
 function handleRestartTest(): void {
-  void handleStartTest();
+  handleStartTest();
 }
 
 function handleSelectCar(carId: CarId): void {
@@ -476,8 +506,7 @@ function openResultIfFinished(): void {
     soundFX.stopEngineSound();
     gamePix.setGameplayActive(false);
 
-    const res = testTrack.lastResult.value as { score?: number };
-    gamePix.syncProgress(currentLevel.value, res.score ?? 0);
+    gamePix.syncProgress(currentLevel.value, getResultScore());
 
     if (testTrack.status.value === 'passed' && !happyMomentSentForRun) {
       happyMomentSentForRun = true;
@@ -534,6 +563,7 @@ onMounted(async () => {
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', onWindowBlur);
+  document.addEventListener('visibilitychange', onVisibilityChange);
 
   try {
     const atlases = await loadGameAtlases('./images/AtlasCarros.png', './images/AtlasPistas.png');
@@ -559,6 +589,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeyDown);
   window.removeEventListener('keyup', onKeyUp);
   window.removeEventListener('blur', onWindowBlur);
+  document.removeEventListener('visibilitychange', onVisibilityChange);
   loopInstance?.stop();
   loopInstance = null;
   soundFX.stopEngineSound();

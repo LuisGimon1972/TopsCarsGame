@@ -1,7 +1,11 @@
 <template>
-  <TopCars />
+  <TopCarsPage />
 </template>
 
 <script setup lang="ts">
-import TopCars from 'pages/TopCarsPage.vue';
+import TopCarsPage from '../pages/TopCarsPage.vue';
+
+defineOptions({
+  name: 'TopCarsWrapper',
+});
 </script>
