@@ -438,30 +438,34 @@ function drawFinishApproachBanner(
   viewportWidth: number,
   horizonY: number,
   passedCount: number,
+  atFinish: boolean,
 ): void {
-  const bannerW = Math.min(360, viewportWidth * 0.46);
+  const clampedCount = Math.min(LEVEL2_REQUIRED_CHECKPOINTS, passedCount);
+  const text = atFinish
+    ? `META CONCLUÍDA (${clampedCount}/${LEVEL2_REQUIRED_CHECKPOINTS}) — AVANÇAR PARA O NÍVEL 3!`
+    : `META ATINGIDA (${clampedCount}/${LEVEL2_REQUIRED_CHECKPOINTS}) — CHEGADA À FRENTE!`;
+
+  const fontSize = viewportWidth < 640 ? 10 : 12;
+  ctx.save();
+  ctx.font = `900 ${fontSize}px sans-serif`;
+  const measuredW = ctx.measureText(text).width;
+  const bannerW = Math.min(viewportWidth - 24, Math.max(320, measuredW + 36));
   const bannerH = 38;
   const bannerX = (viewportWidth - bannerW) * 0.5;
   const bannerY = horizonY + 18;
 
-  ctx.save();
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
-  ctx.strokeStyle = '#facc15';
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+  ctx.strokeStyle = atFinish ? '#22c55e' : '#facc15';
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.roundRect(bannerX, bannerY, bannerW, bannerH, 8);
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = '#facc15';
-  ctx.font = '900 13px sans-serif';
+  ctx.fillStyle = atFinish ? '#4ade80' : '#facc15';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(
-    `TARGET MET (${passedCount} CHECKPOINTS) — FINISH AHEAD!`,
-    viewportWidth * 0.5,
-    bannerY + bannerH * 0.5,
-  );
+  ctx.fillText(text, viewportWidth * 0.5, bannerY + bannerH * 0.5);
   ctx.restore();
 }
 
@@ -709,10 +713,13 @@ function drawGpsMiniMap(
   ctx.textAlign = 'left';
   ctx.fillText('TRACK GPS', mapX + 9, mapY + 12);
 
-  const passedCount = checkpoints.filter((cp) => cp.passed).length;
+  const passedCount = Math.min(
+    LEVEL2_REQUIRED_CHECKPOINTS,
+    checkpoints.filter((cp) => cp.passed).length,
+  );
   ctx.fillStyle = accentColor;
   ctx.textAlign = 'right';
-  ctx.fillText(`${passedCount}/${checkpoints.length}`, mapX + mapW - 9, mapY + 12);
+  ctx.fillText(`${passedCount}/${LEVEL2_REQUIRED_CHECKPOINTS}`, mapX + mapW - 9, mapY + 12);
 
   ctx.beginPath();
   ctx.roundRect(mapX + 4, mapY + 16, mapW - 8, mapH - 20, 7);
@@ -1114,7 +1121,7 @@ export function renderTestTrackLevel2Frame(params: RenderFrameParams): void {
   ctx.clearRect(0, 0, w, h);
 
   const { checkpoints: extendedCheckpoints, finishZone: extendedFinishZone } =
-    buildExtendedLevel2Track(config, checkpoints, 2);
+    buildExtendedLevel2Track(config, checkpoints, 1);
 
   for (const cp of extendedCheckpoints) {
     if (!cp.passed) {
@@ -1435,6 +1442,8 @@ export function renderTestTrackLevel2Frame(params: RenderFrameParams): void {
     extendedFinishZone.x - carPhysics.x,
     extendedFinishZone.y - carPhysics.y,
   );
+  const finishRadius = extendedFinishZone.radius ?? 140;
+  const atFinish = reachedCheckpointGoal && distToFinishWorld <= finishRadius * 1.35;
 
   if (reachedCheckpointGoal && distToFinishWorld <= FINISH_REVEAL_DISTANCE) {
     const lastCp = extendedCheckpoints[extendedCheckpoints.length - 1] ?? config.spawn;
@@ -1483,8 +1492,10 @@ export function renderTestTrackLevel2Frame(params: RenderFrameParams): void {
         finishProj.scale,
       );
     }
+  }
 
-    drawFinishApproachBanner(ctx, w, horizonY, passedCount);
+  if (reachedCheckpointGoal) {
+    drawFinishApproachBanner(ctx, w, horizonY, passedCount, atFinish);
   }
 
   if (obstacles.length > 0) {

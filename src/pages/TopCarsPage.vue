@@ -186,6 +186,19 @@ import type { TestTrackConfig } from '../types/testTrack.types';
 
 type LevelNumber = TrackLevel;
 
+const KEY_TO_INPUT: Record<string, keyof DrivingInput> = {
+  arrowup: 'accelerate',
+  w: 'accelerate',
+  arrowdown: 'brake',
+  s: 'brake',
+  arrowleft: 'turnLeft',
+  a: 'turnLeft',
+  arrowright: 'turnRight',
+  d: 'turnRight',
+  shift: 'boost',
+  ' ': 'boost',
+};
+
 const allCars = Object.values(CARS_CONFIG);
 
 function getDefaultPlayerCarId(): CarId {
@@ -250,12 +263,32 @@ const drivingInput = reactive<DrivingInput>({
   boost: false,
 });
 
+function canInteractWithTrack(): boolean {
+  return !isUnmounted && !isTransitioningLevel && !gamePix.isShowingAd.value;
+}
+
+function canRunTrackLoop(): boolean {
+  return canInteractWithTrack() && !document.hidden;
+}
+
 function resetDrivingInput(): void {
   drivingInput.accelerate = false;
   drivingInput.brake = false;
   drivingInput.turnLeft = false;
   drivingInput.turnRight = false;
   drivingInput.boost = false;
+}
+
+function prepareRunReset(resetSdkSession: boolean): void {
+  level3CelebrationTriggered = false;
+  happyMomentSentForRun = false;
+  resultModalOpen.value = false;
+  resetDrivingInput();
+  soundFX.stopEngineSound();
+  if (resetSdkSession) {
+    gamePix.resetSession();
+  }
+  loopInstance?.resetCar();
 }
 
 function pauseGameplayForAd(): void {
@@ -265,11 +298,9 @@ function pauseGameplayForAd(): void {
 }
 
 function resumeGameplayAfterAd(): void {
-  if (isUnmounted || !loopInstance) return;
+  if (!canRunTrackLoop() || !loopInstance) return;
   soundFX.resumeAfterAd();
-  if (!document.hidden) {
-    loopInstance.start();
-  }
+  loopInstance.start();
 }
 
 const gamePix = useGamePix({
@@ -290,16 +321,11 @@ async function showLevelStartAdIfAllowed(): Promise<void> {
   }
 }
 
-function clearVictoryEffects(): void {
-  level3CelebrationTriggered = false;
-}
-
 function startLevel3VictoryCelebrationFlow(): void {
   const canvas = canvasRef.value;
   const ctx = canvas?.getContext('2d');
   if (!canvas || !ctx) return;
 
-  clearVictoryEffects();
   level3CelebrationTriggered = true;
   triggerLevel3VictoryCelebration(ctx, canvas.width, canvas.height);
 }
@@ -315,26 +341,13 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 function handleKeyChange(e: KeyboardEvent, pressed: boolean): void {
-  if (gamePix.isShowingAd.value || isEditableTarget(e.target)) return;
+  if (!canInteractWithTrack() || isEditableTarget(e.target)) return;
 
-  const key = e.key.toLowerCase();
-  let matchedGameKey = true;
+  const inputKey = KEY_TO_INPUT[e.key.toLowerCase()];
+  if (!inputKey) return;
 
-  if (key === 'arrowup' || key === 'w') {
-    drivingInput.accelerate = pressed;
-  } else if (key === 'arrowdown' || key === 's') {
-    drivingInput.brake = pressed;
-  } else if (key === 'arrowleft' || key === 'a') {
-    drivingInput.turnLeft = pressed;
-  } else if (key === 'arrowright' || key === 'd') {
-    drivingInput.turnRight = pressed;
-  } else if (key === 'shift' || key === ' ') {
-    drivingInput.boost = pressed;
-  } else {
-    matchedGameKey = false;
-  }
-
-  if (matchedGameKey && testTrack.status.value === 'running') {
+  drivingInput[inputKey] = pressed;
+  if (testTrack.status.value === 'running') {
     e.preventDefault();
   }
 }
@@ -349,22 +362,32 @@ const onVisibilityChange = (): void => {
     soundFX.stopEngineSound();
     gamePix.setGameplayActive(false);
     loopInstance?.stop();
-  } else if (!isUnmounted && !gamePix.isShowingAd.value) {
-    loopInstance?.start();
-    if (testTrack.status.value === 'running') {
-      gamePix.setGameplayActive(true);
-    }
+    return;
+  }
+
+  if (!canInteractWithTrack()) return;
+  loopInstance?.start();
+  if (testTrack.status.value === 'running') {
+    gamePix.setGameplayActive(true);
   }
 };
 
 function handleTouchInput(patch: Partial<DrivingInput>): void {
-  if (gamePix.isShowingAd.value) return;
+  if (!canInteractWithTrack()) return;
   Object.assign(drivingInput, patch);
 }
 
 function getResultScore(): number {
   const res = testTrack.lastResult.value as { score?: number } | null;
   return res?.score ?? 0;
+}
+
+function applyFinishCheckpointFloor(): void {
+  if (currentLevel.value === 2 && testTrack.checkpointsCompleted.value < 9) {
+    testTrack.setLevel2CheckpointProgress(9);
+  } else if (currentLevel.value === 3 && testTrack.checkpointsCompleted.value < 10) {
+    testTrack.setLevel3CheckpointProgress(10);
+  }
 }
 
 function mountTrackLoop(): void {
@@ -375,8 +398,7 @@ function mountTrackLoop(): void {
   loopInstance?.stop();
   loopInstance = null;
 
-  const trackCfg = activeTrackConfig.value;
-  const loop = new TestTrackLoop(canvas, atlases, trackCfg, {
+  const loop = new TestTrackLoop(canvas, atlases, activeTrackConfig.value, {
     getStatus: () => testTrack.status.value,
     getInput: () => drivingInput,
     getCarDef: () => selectedCarDef.value,
@@ -384,7 +406,7 @@ function mountTrackLoop(): void {
     getObstacles: () => testTrack.obstacles.value,
     getLevel: () => currentLevel.value,
     onTickTimer: (deltaMs) => {
-      if (gamePix.isShowingAd.value || document.hidden) return;
+      if (!canRunTrackLoop() || testTrack.status.value !== 'running') return;
       testTrack.tickTimer(deltaMs, selectedCarId.value);
       gamePix.syncProgress(currentLevel.value, getResultScore());
       openResultIfFinished();
@@ -401,13 +423,21 @@ function mountTrackLoop(): void {
       testTrack.registerCollision(obstacleId, selectedCarId.value);
       openResultIfFinished();
     },
+    onExtendedFinish: (payload) => {
+      applyFinishCheckpointFloor();
+      testTrack.checkFinishLine(
+        payload.x,
+        payload.y,
+        selectedCarId.value,
+        payload.finishZone,
+        true,
+      );
+      openResultIfFinished();
+    },
     onCheckFinish: (x, y) => {
-      if (currentLevel.value === 2 && testTrack.checkpointsCompleted.value < 9) {
-        testTrack.setLevel2CheckpointProgress(9);
-      } else if (currentLevel.value === 3 && testTrack.checkpointsCompleted.value < 10) {
-        testTrack.setLevel3CheckpointProgress(10);
-      }
-      testTrack.checkFinishLine(x, y, selectedCarId.value);
+      applyFinishCheckpointFloor();
+      const forceExtended = currentLevel.value === 2 || currentLevel.value === 3;
+      testTrack.checkFinishLine(x, y, selectedCarId.value, undefined, forceExtended);
       openResultIfFinished();
     },
     onBoostStart: () => soundFX.playBoost(),
@@ -416,32 +446,30 @@ function mountTrackLoop(): void {
   });
 
   loopInstance = loop;
-  if (!gamePix.isShowingAd.value && !document.hidden) {
+  if (canRunTrackLoop()) {
     loop.start();
   }
 }
 
 async function applyLevel(level: LevelNumber, showAdBeforeStart = true): Promise<void> {
-  if (isTransitioningLevel || gamePix.isShowingAd.value) return;
+  if (!canInteractWithTrack()) return;
   isTransitioningLevel = true;
 
   try {
-    clearVictoryEffects();
-    happyMomentSentForRun = false;
-    resetDrivingInput();
     currentLevel.value = level;
-    resultModalOpen.value = false;
-    soundFX.stopEngineSound();
-    gamePix.resetSession();
+    syncTrackLevel(level);
+    prepareRunReset(true);
     testTrack.resetTrackState(activeTrackConfig.value);
     mountTrackLoop();
-    loopInstance?.resetCar();
 
     if (showAdBeforeStart) {
       await showLevelStartAdIfAllowed();
     }
   } finally {
     isTransitioningLevel = false;
+    if (canRunTrackLoop()) {
+      loopInstance?.start();
+    }
   }
 }
 
@@ -451,16 +479,10 @@ async function handleRestartFullGame(): Promise<void> {
 }
 
 function handleStartTest(): void {
-  if (gamePix.isShowingAd.value || isTransitioningLevel) return;
+  if (!canInteractWithTrack()) return;
 
-  clearVictoryEffects();
-  happyMomentSentForRun = false;
-  resetDrivingInput();
   syncTrackLevel(currentLevel.value);
-  resultModalOpen.value = false;
-  soundFX.stopEngineSound();
-  gamePix.resetSession();
-  loopInstance?.resetCar();
+  prepareRunReset(true);
   testTrack.startTestTrack(activeTrackConfig.value);
   gamePix.setGameplayActive(true);
 }
@@ -471,12 +493,8 @@ function handleRestartTest(): void {
 
 function handleSelectCar(carId: CarId): void {
   if (testTrack.status.value === 'running' || gamePix.isShowingAd.value) return;
-  clearVictoryEffects();
-  happyMomentSentForRun = false;
-  resetDrivingInput();
   selectedCarId.value = carId;
-  soundFX.stopEngineSound();
-  loopInstance?.resetCar();
+  prepareRunReset(false);
   testTrack.resetTrackState(activeTrackConfig.value);
 }
 
@@ -487,43 +505,41 @@ async function handleGoToNextLevel(): Promise<void> {
 }
 
 function handleBackToGarage(): void {
-  clearVictoryEffects();
-  happyMomentSentForRun = false;
-  resetDrivingInput();
-  resultModalOpen.value = false;
-  soundFX.stopEngineSound();
+  prepareRunReset(false);
   gamePix.setGameplayActive(false);
-  loopInstance?.resetCar();
   testTrack.resetTrackState(activeTrackConfig.value);
 }
 
 function openResultIfFinished(): void {
-  if (
-    (testTrack.status.value === 'passed' || testTrack.status.value === 'failed') &&
-    testTrack.lastResult.value
-  ) {
-    resetDrivingInput();
-    soundFX.stopEngineSound();
-    gamePix.setGameplayActive(false);
+  const status = testTrack.status.value;
+  if ((status !== 'passed' && status !== 'failed') || !testTrack.lastResult.value) return;
 
-    gamePix.syncProgress(currentLevel.value, getResultScore());
+  resetDrivingInput();
+  soundFX.stopEngineSound();
+  gamePix.setGameplayActive(false);
+  gamePix.syncProgress(currentLevel.value, getResultScore());
 
-    if (testTrack.status.value === 'passed' && !happyMomentSentForRun) {
-      happyMomentSentForRun = true;
-      gamePix.happyMoment('level_complete');
+  if (status === 'passed' && !happyMomentSentForRun) {
+    happyMomentSentForRun = true;
+    gamePix.happyMoment('level_complete');
+  }
+
+  if (currentLevel.value === 3) {
+    resultModalOpen.value = false;
+    if (status === 'passed' && !level3CelebrationTriggered) {
+      startLevel3VictoryCelebrationFlow();
     }
+    return;
+  }
 
-    if (currentLevel.value === 3) {
-      resultModalOpen.value = false;
-      if (testTrack.status.value === 'passed' && !level3CelebrationTriggered) {
-        startLevel3VictoryCelebrationFlow();
-      }
-      return;
-    }
+  resultModalOpen.value = true;
+}
 
+watch([() => testTrack.status.value, () => testTrack.lastResult.value], ([status, res]) => {
+  if (currentLevel.value !== 3 && (status === 'passed' || status === 'failed') && res) {
     resultModalOpen.value = true;
   }
-}
+});
 
 watch(
   () => allCars.length,
@@ -536,8 +552,7 @@ watch(
 );
 
 const isLevel3Victory = computed(() => {
-  if (currentLevel.value !== 3) return false;
-  if (testTrack.status.value !== 'passed') return false;
+  if (currentLevel.value !== 3 || testTrack.status.value !== 'passed') return false;
   const res = testTrack.lastResult.value;
   if (!res || res.passed !== true) return false;
   const total = res.checkpointsTotal || 10;
@@ -545,8 +560,11 @@ const isLevel3Victory = computed(() => {
 });
 
 const isLevel3Failed = computed(() => {
-  if (currentLevel.value !== 3) return false;
-  return testTrack.status.value === 'failed' && Boolean(testTrack.lastResult.value);
+  return (
+    currentLevel.value === 3 &&
+    testTrack.status.value === 'failed' &&
+    Boolean(testTrack.lastResult.value)
+  );
 });
 
 watch(currentLevel, (lvl) => {
@@ -574,6 +592,7 @@ onMounted(async () => {
   } catch (err) {
     if (!isUnmounted) {
       loadError.value = err instanceof Error ? err.message : 'Failed to load game atlases.';
+      gamePix.init(0);
     }
   } finally {
     if (!isUnmounted) {
@@ -584,7 +603,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   isUnmounted = true;
-  clearVictoryEffects();
+  level3CelebrationTriggered = false;
   resetDrivingInput();
   window.removeEventListener('keydown', onKeyDown);
   window.removeEventListener('keyup', onKeyUp);

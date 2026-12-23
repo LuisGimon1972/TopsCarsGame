@@ -59,6 +59,7 @@
           v-else
           dense
           class="action-btn"
+          :disable="isRestarting"
           :color="hasVictory ? 'positive' : 'grey-8'"
           text-color="white"
           :icon="hasVictory ? 'play_circle' : 'replay'"
@@ -66,7 +67,6 @@
           unelevated
           @click="handleRestartClick"
         />
-
         <q-btn
           flat
           round

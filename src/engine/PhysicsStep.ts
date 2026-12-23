@@ -58,8 +58,9 @@ function normalizeAngle(rad: number): number {
 export function buildExtendedLevel2Track(
   config: TestTrackConfig,
   checkpoints: TrackCheckpoint[],
-  extraBreakPointsCount = 2,
+  extraBreakPointsCount = 1,
 ): ExtendedTrackResult {
+  const safeExtraCount = Math.max(1, extraBreakPointsCount);
   const baseCheckpoints = checkpoints.slice(0, 8);
   const baseNodes: Array<{ x: number; y: number }> = [
     { x: config.spawn.x, y: config.spawn.y },
@@ -79,7 +80,7 @@ export function buildExtendedLevel2Track(
   const extraNodes: Array<{ x: number; y: number }> = [];
   const stepDist = 280;
 
-  for (let i = 1; i <= extraBreakPointsCount + 1; i++) {
+  for (let i = 1; i <= safeExtraCount + 1; i++) {
     const turnFactor = i * 0.35;
     const nx = last.x + ux * stepDist * i + turnFactor * 150;
     const ny = last.y + uy * stepDist * i + i * 160;
@@ -97,7 +98,7 @@ export function buildExtendedLevel2Track(
       x: pt.x,
       y: pt.y,
       radius: existing?.radius ?? defaultRadius,
-      passed: existing ? existing.passed : false,
+      passed: existing ? Boolean(existing.passed) : false,
     };
   });
 
@@ -203,9 +204,9 @@ export function buildExtendedLevel3Track(
 
 function isLevel3Context(trackContext: TrackBoundsContext): boolean {
   const cfg = trackContext.config as TestTrackConfig & { level?: number };
+  if (trackContext.extendForLevel2 === true || cfg.level === 2) return false;
   return (
     trackContext.extendForLevel3 === true ||
-    trackContext.checkpoints.length >= 9 ||
     cfg.level === 3 ||
     String(cfg.id ?? '').includes('03') ||
     String(cfg.id ?? '').includes('level-3')

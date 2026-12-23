@@ -3,6 +3,7 @@ import { ref } from 'vue';
 export interface GamePixRewardResult {
   reward?: boolean;
   success?: boolean;
+  shown?: boolean;
 }
 
 export type GamePixAdResult = boolean | void | GamePixRewardResult | Record<string, unknown>;
@@ -90,6 +91,7 @@ export function useGamePix(options: UseGamePixOptions = {}) {
   let lastHappyMomentAt = 0;
   let activeAdPromise: Promise<GamePixAdResult | null> | null = null;
   let waitTimer: number | null = null;
+  let boundSdkEvents: GamePixSdkApi['events'] | null = null;
 
   function log(msg: string, extra?: unknown): void {
     if (!debug || typeof console === 'undefined') return;
@@ -113,8 +115,53 @@ export function useGamePix(options: UseGamePixOptions = {}) {
     }
   }
 
+  const handleSdkPause = (): void => {
+    if (disposed) return;
+    options.onAdMute?.(true);
+    options.onPauseForAd?.();
+  };
+
+  const handleSdkResume = (): void => {
+    if (disposed) return;
+    options.onResumeAfterAd?.();
+    if (!isShowingAd.value && (typeof document === 'undefined' || !document.hidden)) {
+      options.onAdMute?.(false);
+    }
+  };
+
+  function bindSdkEvents(api: GamePixSdkApi): void {
+    const events = api.events;
+    if (!events?.on || boundSdkEvents === events) return;
+
+    unbindSdkEvents();
+    try {
+      events.on('pause', handleSdkPause);
+      events.on('resume', handleSdkResume);
+      boundSdkEvents = events;
+    } catch {
+      // Ignora fora do host oficial
+    }
+  }
+
+  function unbindSdkEvents(): void {
+    if (!boundSdkEvents?.off) {
+      boundSdkEvents = null;
+      return;
+    }
+    try {
+      boundSdkEvents.off('pause', handleSdkPause);
+      boundSdkEvents.off('resume', handleSdkResume);
+    } catch {
+      // Ignora fora do host oficial
+    } finally {
+      boundSdkEvents = null;
+    }
+  }
+
   function flushPendingSdk(api: GamePixSdkApi): void {
     if (disposed) return;
+
+    bindSdkEvents(api);
 
     try {
       api.gameLoading?.(lastProgressSent);
@@ -122,7 +169,9 @@ export function useGamePix(options: UseGamePixOptions = {}) {
       if (!loadedSent) {
         loadedSent = true;
         if (api.loaded) {
-          void api.loaded();
+          void Promise.resolve(api.loaded()).catch(() => {
+            loadedSent = false;
+          });
         }
       }
 
@@ -144,7 +193,8 @@ export function useGamePix(options: UseGamePixOptions = {}) {
 
   function init(progress = 100): void {
     disposed = false;
-    const clamped = Math.max(0, Math.min(100, Math.round(progress)));
+    const safeProgress = Number.isFinite(progress) ? progress : 100;
+    const clamped = Math.max(0, Math.min(100, Math.round(safeProgress)));
     lastProgressSent = clamped;
 
     const api = sdk();
@@ -241,13 +291,14 @@ export function useGamePix(options: UseGamePixOptions = {}) {
   async function runAdLifecycle<T>(
     runner: (api: GamePixSdkApi) => Promise<GamePixAdResult> | GamePixAdResult,
     onResult: (raw: GamePixAdResult | null) => T,
+    concurrentFallback: T,
   ): Promise<T> {
     const api = sdk();
     if (disposed || !api) return onResult(null);
 
     if (activeAdPromise) {
-      const raw = await activeAdPromise;
-      return onResult(raw);
+      log('Anúncio já em curso; a ignorar chamada concorrente');
+      return concurrentFallback;
     }
 
     isShowingAd.value = true;
@@ -306,10 +357,12 @@ export function useGamePix(options: UseGamePixOptions = {}) {
           const rec = raw as GamePixRewardResult;
           if (typeof rec.success === 'boolean') return rec.success;
           if (typeof rec.reward === 'boolean') return rec.reward;
+          if (typeof rec.shown === 'boolean') return rec.shown;
           return true;
         }
         return Boolean(raw);
       },
+      false,
     );
 
     if (shown) {
@@ -349,6 +402,7 @@ export function useGamePix(options: UseGamePixOptions = {}) {
         }
         return Boolean(raw);
       },
+      false,
     );
 
     if (!granted && !disposed) {
@@ -360,6 +414,7 @@ export function useGamePix(options: UseGamePixOptions = {}) {
   function dispose(): void {
     disposed = true;
     clearWaitTimer();
+    unbindSdkEvents();
     activeAdPromise = null;
     isShowingAd.value = false;
     adNotice.value = null;

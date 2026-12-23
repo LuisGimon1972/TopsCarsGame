@@ -253,7 +253,13 @@ export function useTestTrack(
     }
   };
 
-  const checkFinishLine = (carX: number, carY: number, carId: CarId) => {
+  const checkFinishLine = (
+    carX: number,
+    carY: number,
+    carId: CarId,
+    finishZoneOverride?: TestTrackConfig['finishZone'],
+    forcePassedInExtendedLevel = false,
+  ) => {
     if (status.value !== 'running') return;
 
     const currentCfg = activeConfig.value;
@@ -261,13 +267,17 @@ export function useTestTrack(
     if (!allCheckpointsPassed.value) return;
 
     if (level.value === 2 || level.value === 3) {
-      const distFromBaseFinish = Math.hypot(
-        carX - currentCfg.finishZone.x,
-        carY - currentCfg.finishZone.y,
-      );
-      const finishRadius = Math.max(currentCfg.finishZone.radius ?? 90, 95);
+      if (forcePassedInExtendedLevel) {
+        setExtendedCheckpointProgress(requiredCheckpointsCount.value, false);
+        finishAttempt(carId, true, null);
+        return;
+      }
 
-      if (distFromBaseFinish <= finishRadius) {
+      const targetFinish = finishZoneOverride ?? currentCfg.finishZone;
+      const distFromFinish = Math.hypot(carX - targetFinish.x, carY - targetFinish.y);
+      const finishRadius = Math.max(targetFinish.radius ?? 90, 95);
+
+      if (distFromFinish <= finishRadius) {
         setExtendedCheckpointProgress(requiredCheckpointsCount.value, false);
         finishAttempt(carId, true, null);
       }

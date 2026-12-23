@@ -71,7 +71,7 @@ export const TEST_TRACK_LEVEL_2_CONFIG: TestTrackConfig = {
   finishZone: {
     x: 5040,
     y: 1760,
-    radius: 75,
+    radius: 115,
   },
   checkpoints: [
     { id: 1, x: 980, y: 1420, radius: 105 },
@@ -83,7 +83,6 @@ export const TEST_TRACK_LEVEL_2_CONFIG: TestTrackConfig = {
     { id: 7, x: 3220, y: 2140, radius: 105 },
     { id: 8, x: 3040, y: 860, radius: 105 },
     { id: 9, x: 4060, y: 740, radius: 105 },
-    { id: 10, x: 4520, y: 2280, radius: 105 },
   ],
   obstacles: [
     { id: 'l2-obs-1', type: 'cone', x: 720, y: 1560, size: 34 },
@@ -95,11 +94,25 @@ export const TEST_TRACK_LEVEL_2_CONFIG: TestTrackConfig = {
     { id: 'l2-obs-7', type: 'cone', x: 2940, y: 2620, size: 34 },
     { id: 'l2-obs-8', type: 'tires', x: 3140, y: 1460, size: 44 },
     { id: 'l2-obs-9', type: 'barrier', x: 3640, y: 780, size: 52 },
-    { id: 'l2-obs-10', type: 'drum', x: 4320, y: 1580, size: 40 },
   ],
 };
 
-export const TEST_TRACK_LEVELS: Record<1 | 2, TestTrackConfig> = {
+export const TEST_TRACK_LEVEL_3_CONFIG: TestTrackConfig = {
+  ...TEST_TRACK_LEVEL_2_CONFIG,
+  id: 'test-cars-evolution-level-03',
+  title: 'Level 3: Night Championship Circuit',
+  checkpoints: [
+    ...TEST_TRACK_LEVEL_2_CONFIG.checkpoints,
+    { id: 10, x: 4520, y: 2280, radius: 105 },
+  ],
+  obstacles: [
+    ...TEST_TRACK_LEVEL_2_CONFIG.obstacles,
+    { id: 'l3-obs-10', type: 'drum', x: 4320, y: 1580, size: 40 },
+  ],
+};
+
+export const TEST_TRACK_LEVELS: Record<1 | 2 | 3, TestTrackConfig> = {
   1: TEST_TRACK_CONFIG,
   2: TEST_TRACK_LEVEL_2_CONFIG,
+  3: TEST_TRACK_LEVEL_3_CONFIG,
 };

@@ -103,7 +103,7 @@ const emit = defineEmits<{
 
 const showNextLevelButton = computed(() => {
   if (!props.result || props.isFinalLevel) return false;
-  return props.result.passed || props.result.unlockedRace;
+  return props.result.passed;
 });
 
 const formattedTime = computed(() => {
